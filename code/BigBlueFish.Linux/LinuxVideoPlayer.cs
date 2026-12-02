@@ -18,8 +18,6 @@ internal sealed class LinuxVideoPlayer(Image image) : IDisposable
     internal string Backend {get;private set;}="未运行";
     internal double LastReadMs,LastUiMs,LastCopyMs,LastShapeMs;
     internal volatile bool Paused;
-    // false: the compatibility clips even where a hardware decoder is there (the macOS 高清动画 setting); from the next clip.
-    internal volatile bool PreferHardware=true;
     internal event Action<double>? FramePresented;
     internal event Action<byte[],int,int,bool>? PixelsPresented;
     internal event Action<string>? Failed;
@@ -39,7 +37,7 @@ internal sealed class LinuxVideoPlayer(Image image) : IDisposable
                 await serial.WaitAsync(token);
                 try
                 {
-                    CompanionMedia.Initialize();bool hardware=PreferHardware&&!hardwareFailed&&CompanionMedia.HardwareAvailable;
+                    CompanionMedia.Initialize();bool hardware=!hardwareFailed&&CompanionMedia.HardwareAvailable;
                     while(true)
                     {
                         try{await Decode(path,hardware,width,id,token,mirror,completed,startSeconds,endSeconds,rate);break;}
