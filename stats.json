@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 103849,
-  "windowsStandardDownloads": 65951,
+  "totalDownloads": 105187,
+  "windowsStandardDownloads": 66720,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 27709,
-    "windowsStandardDownloads": 12828,
+    "downloads": 27876,
+    "windowsStandardDownloads": 12843,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 452414424,
     "tag": "v1.1.5",
-    "downloads": 13124,
-    "windowsStandardDownloads": 8714,
+    "downloads": 14171,
+    "windowsStandardDownloads": 9422,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.5"
   },
   "latestWindowsStandard": {
@@ -96,7 +96,7 @@
     {
       "id": 416421435,
       "tag": "v1.0.1",
-      "downloads": 17507,
+      "downloads": 17510,
       "windowsStandardDownloads": 14579,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.0.1"
     },
@@ -110,8 +110,8 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 27709,
-      "windowsStandardDownloads": 12828,
+      "downloads": 27876,
+      "windowsStandardDownloads": 12843,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
     {
@@ -124,15 +124,15 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15051,
-      "windowsStandardDownloads": 9695,
+      "downloads": 15055,
+      "windowsStandardDownloads": 9696,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
     {
       "id": 444167043,
       "tag": "v1.1.3",
-      "downloads": 15260,
-      "windowsStandardDownloads": 9423,
+      "downloads": 15376,
+      "windowsStandardDownloads": 9467,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.3"
     },
     {
@@ -145,22 +145,22 @@
     {
       "id": 451216547,
       "tag": "v1.1.4",
-      "downloads": 2094,
-      "windowsStandardDownloads": 1402,
+      "downloads": 2095,
+      "windowsStandardDownloads": 1403,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.4"
     },
     {
       "id": 452414424,
       "tag": "v1.1.5",
-      "downloads": 13124,
-      "windowsStandardDownloads": 8714,
+      "downloads": 14171,
+      "windowsStandardDownloads": 9422,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.5"
     }
   ],
-  "stars": 417,
+  "stars": 420,
   "license": "Apache-2.0",
-  "repositoryBytes": 1656111104,
+  "repositoryBytes": 1656113152,
   "openIssues": 3,
   "allIssues": 22,
-  "updatedAt": "2026-12-02T03:11:26+00:00"
+  "updatedAt": "2026-12-03T07:56:10+00:00"
 }
