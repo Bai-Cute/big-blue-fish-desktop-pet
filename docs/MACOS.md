@@ -2,7 +2,7 @@
 
 ## 安装发行包
 
-在 [GitHub Releases](https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/latest) 下载标准版 `BigBlueFish-v1.1.3-macOS-arm64.dmg` 或无MCP版 `BigBlueFish-v1.1.3-Safe-macOS-arm64.dmg`。打开镜像，将其中的应用拖入 Applications，再从“应用程序”启动。运行应用所需的 .NET、动画解码和本地推理程序随包提供。需要 Apple Silicon Mac、macOS 14 及以上。
+在 [GitHub Releases](https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/latest) 下载标准版 `BigBlueFish-v1.1.5-macOS-arm64.dmg` 或无MCP版 `BigBlueFish-v1.1.5-Safe-macOS-arm64.dmg`。打开镜像，将其中的应用拖入 Applications，再从“应用程序”启动。运行应用所需的 .NET、动画解码和本地推理程序随包提供。需要 Apple Silicon Mac、macOS 14 及以上。
 
 Mac 支持 VP9 硬件解码时，由 VideoToolbox 解码并播放 1280×720、60 帧/秒的高清动画；不支持或硬解失败时自动改为播放 640×360、24 帧/秒的兼容动画，与 Windows、Linux 版相同。
 
