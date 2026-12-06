@@ -55,6 +55,7 @@ internal static class Program
             if (args[0] == "--news-rules") return NewsVerification.Rules();
             if (args[0] == "--news-live") return await NewsVerification.Live(args[1]);
             if (args[0] == "--speech-flow") return await SpeechFlowVerification.Run(args[1]);
+            if (args[0] == "--daily-scheduling") return await SpeechFlowVerification.Run(args[1], schedulingOnly: true);
             if (args[0] == "--maintenance") return await MaintenanceVerification.Run(args[1]);
 #if COMPANION_OCR
             if (args[0] == "--persona-screen") return await PersonaVerification.ActualScreen(args[1], args[2]);

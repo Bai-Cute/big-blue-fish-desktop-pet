@@ -47,6 +47,8 @@ public partial class MainWindow
     private DateTime lastClickAt;
     private Point lastClickPoint;
     private DispatcherTimer? singleClickTimer;
+    private string? dailyBlockReason;
+    private DateTime dailyBlockLoggedAt;
 
     private void InvalidateSpeechRequests(bool stopRunner = false)
     {
@@ -324,7 +326,9 @@ public partial class MainWindow
             else if (e.Mode == PowerModes.Resume)
                 RecoverCompanionSession();
             ApplyCompanionPowerPolicy();
-            nextSpeech = DateTime.UtcNow.Add(preferences.NextSpeechDelay(companionRandom));
+            // StatusChange can be repeated without any actual power transition (also on desktops).
+            // Recovery already schedules the next turn after Resume. Other notifications must not
+            // keep postponing an otherwise due daily-care request.
         });
     }
 
@@ -704,16 +708,31 @@ public partial class MainWindow
             return;
         if (bubble.Visibility == Visibility.Visible && now > bubbleUntil)
         { DiagnosticLog.Write(DiagnosticEvent.BubbleClosed, state: "expired"); bubble.Visibility = Visibility.Collapsed; }
-        if (preferences.AiPausedOnBattery || PuppetActive || now < nextSpeech || companionSettings != null || modelInstaller != null
-            || !HasScheduledMcpSpeech && !AgentDailyActive && (speechRequestPending || brain.Busy || weatherRequestPending || !preferences.ModelEnabled || !brain.ModelAvailable || !brain.CanRunOnCurrentPower))
+        if (now < nextSpeech)
             return;
-        if (CompanionNative.IdleSeconds < 8 || CompanionNative.IdleSeconds > 600)
+        string? blocked = preferences.AiPausedOnBattery ? "power" : PuppetActive ? "puppet"
+            : companionSettings != null ? "settings" : modelInstaller != null ? "installing"
+            : !HasScheduledMcpSpeech && !AgentDailyActive ? speechRequestPending || brain.Busy ? "busy"
+                : weatherRequestPending ? "weather" : !preferences.ModelEnabled ? "disabled"
+                : !brain.ModelAvailable ? "model_missing" : !brain.CanRunOnCurrentPower ? "power" : null : null;
+        if (blocked != null) { LogDailyBlock(blocked, now); return; }
+        double idleSeconds = CompanionNative.IdleSeconds;
+        if (idleSeconds < 8 || idleSeconds > 600)
         {
+            LogDailyBlock(idleSeconds < 8 ? "user_active" : "user_away", now);
             nextSpeech = now.AddSeconds(30);
             return;
         }
 
+        dailyBlockReason = null;
         if (!ConsumeMcpSpeech() && !DispatchAgentDaily()) await SpeechCountdownZeroAsync();
+    }
+
+    private void LogDailyBlock(string reason, DateTime now)
+    {
+        if (dailyBlockReason == reason && now - dailyBlockLoggedAt < TimeSpan.FromMinutes(1)) return;
+        dailyBlockReason = reason; dailyBlockLoggedAt = now;
+        DiagnosticLog.Write(DiagnosticEvent.SpeechSkipped, kind: "automatic", state: reason);
     }
 
     private Task SpeechCountdownZeroAsync() => GenerateLocalSpeechAsync(false);

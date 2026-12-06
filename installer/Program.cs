@@ -11,6 +11,7 @@ using BigBlueFish.Deployment;
 using Microsoft.Win32;
 using Application = System.Windows.Application;
 using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using TextBox = System.Windows.Controls.TextBox;
 using ProgressBar = System.Windows.Controls.ProgressBar;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
@@ -56,6 +57,9 @@ internal sealed class InstallerForm : ModernWindow
     private readonly bool updating;
     private readonly int waitPid;
     private bool working;
+    private string? completedTarget;
+    private readonly CheckBox createStartMenu = new() { Content = "创建开始菜单快捷方式", IsChecked = true, Margin = new Thickness(0, 12, 0, 4) };
+    private readonly CheckBox launchAfterInstall = new() { Content = "启动蓝色大肥鱼", IsChecked = true, Margin = new Thickness(0, 4, 0, 12) };
 
     internal InstallerForm(string[]? arguments = null) : base(InstallerTitle, "让鱼鱼住进你的桌面", "安装桌宠、动画资源和本地运行环境。", 650, 550)
     {
@@ -82,6 +86,7 @@ internal sealed class InstallerForm : ModernWindow
     private async Task InstallClickedAsync()
     {
         if (working) return;
+        if (completedTarget != null) { CompleteClicked(); return; }
         working = true; install.IsEnabled = false; destination.IsEnabled = false;
         string? installedTarget = null;
         bool applicationStarted = false;
@@ -111,9 +116,9 @@ internal sealed class InstallerForm : ModernWindow
                 UpdateTransaction.Recover(target);
                 using var stream = OpenPayload(); using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
                 if (File.Exists(Path.Combine(target, ManifestName)))
-                    UpdateTransaction.Apply(target, archive, () => { ExtractApplication(archive, target); FinishInstallation(target, Environment.ProcessPath!); },
+                    UpdateTransaction.Apply(target, archive, () => { ExtractApplication(archive, target); FinishInstallation(target, Environment.ProcessPath!, updating); },
                         updating ? () => { LaunchAndVerify(target); applicationStarted = true; } : null);
-                else { ExtractApplication(archive, target); FinishInstallation(target, Environment.ProcessPath!); }
+                else { ExtractApplication(archive, target); FinishInstallation(target, Environment.ProcessPath!, updating); }
             });
             progress.IsIndeterminate = false;
             if (!updating && ModelStore.Resolve(ApplicationData.DirectoryFor(target)) == null && ModelStore.ReadSelection(ApplicationData.DirectoryFor(target))?.Source != "none")
@@ -122,9 +127,14 @@ internal sealed class InstallerForm : ModernWindow
                 model.ShowDialog();
                 if (!model.Completed) ModelStore.Save(ApplicationData.DirectoryFor(target), new ModelStore.Selection("none", null, null));
             }
-            status.Text = "安装完成，正在启动蓝色大肥鱼…"; progress.Value = 100;
-            if (!applicationStarted) Launch(target);
-            working = false; Close();
+            progress.Value = 100;
+            if (updating)
+            {
+                status.Text = "更新完成，正在启动蓝色大肥鱼…";
+                if (!applicationStarted) Launch(target);
+                working = false; Close();
+            }
+            else ShowCompletion(target);
         }
         catch (Exception error)
         {
@@ -139,8 +149,37 @@ internal sealed class InstallerForm : ModernWindow
         {
             if (ownsLock) installLock!.ReleaseMutex();
             installLock?.Dispose();
-            working = false; install.IsEnabled = true; destination.IsEnabled = !updating; progress.IsIndeterminate = false;
+            working = false; install.IsEnabled = true; destination.IsEnabled = !updating && completedTarget == null; progress.IsIndeterminate = false;
         }
+    }
+
+    private void ShowCompletion(string target)
+    {
+        completedTarget = target;
+        Body.Children.Clear();
+        Body.Children.Add(ModernUI.Text("安装完成"));
+        status.Text = "蓝色大肥鱼已经安装完成。请选择完成后的操作。";
+        Body.Children.Add(status); Body.Children.Add(createStartMenu); Body.Children.Add(launchAfterInstall);
+        install.Content = "完成";
+    }
+
+    private void CompleteClicked()
+    {
+        string target = completedTarget!;
+        try
+        {
+            InstallationLifecycle.SetStartMenuPreference(target, createStartMenu.IsChecked == true);
+            if (createStartMenu.IsChecked == true && !CreateStartMenuShortcuts(target))
+            {
+                status.Text = "软件已安装完成，但没有权限创建开始菜单快捷方式。可从安装目录启动。";
+                createStartMenu.IsChecked = false;
+                InstallationLifecycle.SetStartMenuPreference(target, false);
+                return; // Keep the result visible; the next click still honors the launch checkbox.
+            }
+            if (launchAfterInstall.IsChecked == true) Launch(target);
+        }
+        catch (Exception error) { ModernUI.Error(this, "程序已安装，但未能完成所选操作", error); return; }
+        Close();
     }
 
     private static Process Launch(string target) => Process.Start(new ProcessStartInfo(Path.Combine(target, "BigBlueFish.exe"))
@@ -179,22 +218,35 @@ internal sealed class InstallerForm : ModernWindow
         }
     }
 
-    internal static void FinishInstallation(string target, string installerPath)
+    internal static void FinishInstallation(string target, string installerPath, bool createMenu = true)
     {
         var desktop = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "蓝色大肥鱼.lnk");
-        var group = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "蓝色大肥鱼");
-        var startMenu = Path.Combine(group, "蓝色大肥鱼.lnk");
-        var uninstallMenu = Path.Combine(group, "卸载蓝色大肥鱼.lnk");
-        Directory.CreateDirectory(group);
         var legacyStartMenu = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "蓝色大肥鱼.lnk");
-        InstallationLifecycle.Register(target, desktop, startMenu, uninstallMenu, legacyStartMenu);
+        InstallationLifecycle.Register(target, desktop, legacyStartMenu);
         CreateShortcut(desktop, target);
-        CreateShortcut(startMenu, target);
-        CreateShortcut(uninstallMenu, target, InstallationLifecycle.UninstallerName, $"--uninstall \"{target}\"");
+        if (createMenu && InstallationLifecycle.ShouldCreateStartMenu(target)) CreateStartMenuShortcuts(target);
         if (File.Exists(legacyStartMenu)) CreateShortcut(legacyStartMenu, target);
         try { SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero); } catch { }
         ApplicationData.Prepare(target);
         InstallationLifecycle.GrantUserAccess(target);
+    }
+
+    internal static bool CreateStartMenuShortcuts(string target, string? programsDirectory = null)
+    {
+        try
+        {
+            var programs = programsDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            if (string.IsNullOrWhiteSpace(programs)) return false;
+            var group = Path.Combine(programs, "蓝色大肥鱼");
+            Directory.CreateDirectory(group);
+            var app = Path.Combine(group, "蓝色大肥鱼.lnk");
+            var uninstall = Path.Combine(group, "卸载蓝色大肥鱼.lnk");
+            // Record only requested paths, retaining previously owned shortcuts for uninstall.
+            InstallationLifecycle.RecordShortcuts(target, app, uninstall);
+            return CreateShortcut(app, target) & CreateShortcut(uninstall, target, InstallationLifecycle.UninstallerName, $"--uninstall \"{target}\"");
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        { return false; }
     }
 
     // The manifest owns application files only. Settings, models and caches survive
@@ -265,12 +317,12 @@ internal sealed class InstallerForm : ModernWindow
     [DllImport("shell32.dll")]
     private static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
 
-    private static void CreateShortcut(string shortcutPath, string target, string executableName = "BigBlueFish.exe", string arguments = "")
+    private static bool CreateShortcut(string shortcutPath, string target, string executableName = "BigBlueFish.exe", string arguments = "")
     {
         try
         {
             var shellType = Type.GetTypeFromProgID("WScript.Shell");
-            if (shellType is null) return;
+            if (shellType is null) return false;
             dynamic shell = Activator.CreateInstance(shellType)!;
             dynamic shortcut = shell.CreateShortcut(shortcutPath);
             shortcut.TargetPath = Path.Combine(target, executableName);
@@ -279,10 +331,12 @@ internal sealed class InstallerForm : ModernWindow
             shortcut.IconLocation = Path.Combine(target, "BigBlueFish.ico") + ",0";
             shortcut.Description = "蓝色大肥鱼桌宠";
             shortcut.Save();
+            return true;
         }
         catch
         {
             // A shortcut is convenient, but it must not make an otherwise complete install fail.
+            return false;
         }
     }
 

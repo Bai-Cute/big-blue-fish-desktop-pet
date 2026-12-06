@@ -15,6 +15,8 @@ internal sealed class CompanionVideoPlayer : IDisposable
 {
     readonly Image image;
     readonly SemaphoreSlim serial = new(1);
+    readonly object workerGate = new();
+    CompanionMediaWorker? decoderWorker;
     WriteableBitmap? bitmap;
     CancellationTokenSource? cancellation;
     volatile bool paused;
@@ -62,8 +64,7 @@ internal sealed class CompanionVideoPlayer : IDisposable
                 await serial.WaitAsync(token);
                 try
                 {
-                    CompanionMedia.Initialize();
-                    bool hardware = !ForceSoftware && !hardwareFailed && CompanionMedia.HardwareAvailable;
+                    bool hardware = !ForceSoftware && !hardwareFailed;
                     while (true)
                     {
                         try
@@ -71,11 +72,12 @@ internal sealed class CompanionVideoPlayer : IDisposable
                             await Decode(file, hardware, width, height, id, token, completed, startSeconds, endSeconds, playbackRate);
                             break;
                         }
-                        catch (Exception ex) when (hardware && !token.IsCancellationRequested)
+                        catch (Exception ex) when (hardware && ex is not OperationCanceledException)
                         {
                             hardwareFailed = true;
                             hardware = false;
                             DiagnosticLog.Write(DiagnosticEvent.AnimationFailed, state: "hardware_fallback", error: ex);
+                            token.ThrowIfCancellationRequested();
                         }
                     }
                 }
@@ -97,11 +99,17 @@ internal sealed class CompanionVideoPlayer : IDisposable
             width = 640; height = 360;
             if (!File.Exists(file)) throw new IOException("兼容动画素材缺失：" + Path.GetFileName(file));
         }
-        using var stream = new CompanionMediaStream(file, hardware, width, height, start, end, rate);
         token.ThrowIfCancellationRequested();
-        Backend = stream.Description;
+        CompanionMediaWorker worker;
+        lock (workerGate)
+        {
+            if (disposed) return;
+            worker = decoderWorker ??= new CompanionMediaWorker();
+        }
+        await worker.OpenAsync(file, hardware, width, height, start, end, rate, token);
+        Backend = hardware ? "GPU VP9 + alpha" : "CPU VP9 + alpha (24 fps)";
         OutputWidth = width; OutputHeight = height;
-        stream.SetPaused(paused);
+        await worker.PauseAsync(paused, token);
         bool wasPaused = paused;
         long presented = 0;
         bool verifiedVisible = !hardware;
@@ -109,69 +117,69 @@ internal sealed class CompanionVideoPlayer : IDisposable
         byte[][] pixelBuffers = [new byte[width * height * 4], new byte[width * height * 4]];
         int slot = 0;
 
-        while (true)
+        try
         {
-            token.ThrowIfCancellationRequested();
-            if (wasPaused != paused) { wasPaused = paused; stream.SetPaused(paused); }
-            if (paused) { await Task.Delay(40, token); continue; }
-            double seconds;
-            byte[] currentPixels = pixelBuffers[slot];
-            using (var frame = stream.Read())
+            while (true)
             {
-                if (frame == null) { if (stream.Ended) break; continue; }
-                seconds = frame.Seconds;
-                bool hasVisible = ExtractFrame(frame, currentPixels, !verifiedVisible);
+                token.ThrowIfCancellationRequested();
+                if (wasPaused != paused) { wasPaused = paused; await worker.PauseAsync(paused, token); }
+                if (paused) { await Task.Delay(40, token); continue; }
+                byte[] currentPixels = pixelBuffers[slot];
+                double? stamp = await worker.ReadAsync(currentPixels, token);
+                if (!stamp.HasValue) break;
+                if (double.IsNaN(stamp.Value)) continue;
+                double seconds = stamp.Value;
+                bool hasVisible = NormalizePixels(currentPixels, !verifiedVisible);
                 if (!verifiedVisible)
                 {
                     if (hasVisible) verifiedVisible = true;
                     else if (++silentFrames >= 5) throw new IOException("GPU 硬解未输出可见动画像素。");
                 }
+                slot ^= 1;
+                await image.Dispatcher.InvokeAsync(() =>
+                {
+                    if (id != Interlocked.Read(ref generation) || disposed) return;
+                    Present(currentPixels, width, height);
+                    Frames = ++presented;
+                    PositionSeconds = seconds;
+                    displayedFile = file;
+                    displayedSeconds = seconds;
+                    FramePresented?.Invoke(PositionSeconds);
+                }, System.Windows.Threading.DispatcherPriority.Render);
             }
-            slot ^= 1;
-            await image.Dispatcher.InvokeAsync(() =>
-            {
-                if (id != Interlocked.Read(ref generation) || disposed) return;
-                Present(currentPixels, width, height);
-                Frames = ++presented;
-                PositionSeconds = seconds;
-                displayedFile = file;
-                displayedSeconds = seconds;
-                FramePresented?.Invoke(PositionSeconds);
-            }, System.Windows.Threading.DispatcherPriority.Render);
         }
+        finally { await worker.CloseAsync(); }
         if (presented == 0) throw new IOException("动画没有生成可显示的帧。");
         await image.Dispatcher.InvokeAsync(() => { if (id == Interlocked.Read(ref generation) && !disposed) completed(); });
     }
 
-    static unsafe bool ExtractFrame(CompanionMediaFrame frame, byte[] pixels, bool checkVisible)
+    static unsafe bool NormalizePixels(byte[] pixels, bool checkVisible)
     {
         bool visible = false;
         fixed (byte* dstBase = pixels)
         {
-            for (int y = 0; y < frame.Height; y++)
+            uint* source = (uint*)dstBase;
+            uint* target = source;
+            int count = pixels.Length / 4;
+            int x = 0;
+            if (Vector256.IsHardwareAccelerated)
             {
-                uint* source = (uint*)((byte*)frame.Data + y * frame.Stride);
-                uint* target = (uint*)(dstBase + y * frame.Width * 4);
-                int x = 0;
-                if (Vector256.IsHardwareAccelerated)
+                for (; x <= count - 8; x += 8)
                 {
-                    for (; x <= frame.Width - 8; x += 8)
-                    {
-                        var vec = Vector256.Load(source + x);
-                        var alpha = Vector256.ShiftRightLogical(vec, 24);
-                        var transparent = Vector256.LessThan(alpha, Vector256.Create((uint)CompanionSpriteImage.AlphaThreshold));
-                        (vec & ~(transparent & Vector256.Create(0xff000000u))).Store(target + x);
-                        if (checkVisible && !visible && Vector256.LessThan(Vector256.Create(15u), alpha) != Vector256<uint>.Zero)
-                            visible = true;
-                    }
+                    var vec = Vector256.Load(source + x);
+                    var alpha = Vector256.ShiftRightLogical(vec, 24);
+                    var transparent = Vector256.LessThan(alpha, Vector256.Create((uint)CompanionSpriteImage.AlphaThreshold));
+                    (vec & ~(transparent & Vector256.Create(0xff000000u))).Store(target + x);
+                    if (checkVisible && !visible && Vector256.LessThan(Vector256.Create(15u), alpha) != Vector256<uint>.Zero)
+                        visible = true;
                 }
-                for (; x < frame.Width; x++)
-                {
-                    uint p = source[x];
-                    uint a = p >> 24;
-                    target[x] = a < CompanionSpriteImage.AlphaThreshold ? p & 0x00ffffffu : p;
-                    if (checkVisible && a >= 16) visible = true;
-                }
+            }
+            for (; x < count; x++)
+            {
+                uint p = source[x];
+                uint a = p >> 24;
+                target[x] = a < CompanionSpriteImage.AlphaThreshold ? p & 0x00ffffffu : p;
+                if (checkVisible && a >= 16) visible = true;
             }
         }
         return visible;
@@ -217,19 +225,20 @@ internal sealed class CompanionVideoPlayer : IDisposable
         }
         string file = displayedFile;
         double seconds = displayedSeconds;
-        return Task.Run<BitmapSource?>(() =>
+        return Task.Run<BitmapSource?>(async () =>
         {
-            using var capture = new CompanionMediaStream(file, true, 1280, 720, seconds, null, 1);
-            capture.SetPaused(false);
+            using var capture = new CompanionMediaWorker();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await capture.OpenAsync(file, true, 1280, 720, seconds, null, 1, timeout.Token);
+            await capture.PauseAsync(false, timeout.Token);
+            var pixels = new byte[1280 * 720 * 4];
             var deadline = DateTime.UtcNow.AddSeconds(5);
             while (DateTime.UtcNow < deadline)
             {
-                using var frame = capture.Read();
-                if (frame == null) { if (capture.Ended) break; continue; }
-                var pixels = new byte[frame.Width * frame.Height * 4];
-                for (int y = 0; y < frame.Height; y++)
-                    Marshal.Copy(frame.Data + y * frame.Stride, pixels, y * frame.Width * 4, frame.Width * 4);
-                var result = BitmapSource.Create(frame.Width, frame.Height, 96, 96, PixelFormats.Bgra32, null, pixels, frame.Width * 4);
+                var stamp = await capture.ReadAsync(pixels, timeout.Token);
+                if (!stamp.HasValue) break;
+                if (double.IsNaN(stamp.Value)) continue;
+                var result = BitmapSource.Create(1280, 720, 96, 96, PixelFormats.Bgra32, null, pixels, 1280 * 4);
                 result.Freeze();
                 return result;
             }
@@ -245,8 +254,12 @@ internal sealed class CompanionVideoPlayer : IDisposable
 
     public void Dispose()
     {
-        if (disposed) return;
-        disposed = true;
-        Stop();
+        lock (workerGate)
+        {
+            if (disposed) return;
+            disposed = true;
+            Stop();
+            Interlocked.Exchange(ref decoderWorker, null)?.Dispose();
+        }
     }
 }

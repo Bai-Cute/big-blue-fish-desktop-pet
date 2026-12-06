@@ -87,6 +87,6 @@ Windows 安装器运行 `../tools/Build-Installer.ps1 -Edition Standard -Runtime
 
 Linux 使用 Avalonia、GStreamer 与 Tesseract。需要 .NET 10 SDK，以及含 gcc、pkg-config、libdbus-1-dev、dpkg-deb 和 FFmpeg 的 WSL Ubuntu／Debian 构建环境；FFmpeg 用于打包时生成图标。运行 `../tools/Build-LinuxPackage.ps1 -Distribution "WSL发行版名称" -RuntimeDirectory "Linux llama.cpp运行时目录" -Edition Standard`，同样可用 `-Edition Safe`。构建输出为自包含 .NET 的 linux-x64 程序及 `.deb` 包，系统依赖由 apt 安装。
 
-Linux 主入口在 `BigBlueFish.Linux/`，跨平台控制协议在 `BigBlueFish.Control/`，stdio 桥接在 `BigBlueFish.Mcp/`。共享项目分别锁定 Windows 和 Linux 的 RID 依赖；Windows 无MCP版另用 `packages.safe.lock.json`。Linux 的用户数据目录、X11 截图、Wayland 门户及更新行为详见[当前行为规格](../docs/AGENT_FUNCTIONAL_SPEC.md)。
+Linux 主入口在 `BigBlueFish.Linux/`，跨平台控制协议在 `BigBlueFish.Control/`，stdio 桥接在 `BigBlueFish.Mcp/`。共享项目分别锁定 Windows 和 Linux 的 RID 依赖；Windows 无MCP版另用 `packages.safe.lock.json`。Linux 的用户数据目录、X11 截图、Wayland 门户及更新行为详见[当前行为规格](../docs/CODE_SPEC.md)。
 
 `tests/McpProtocolVerification/` 验证真实 stdio 桥接与协议，`tests/McpUiVerification/` 验证 Windows MCP、窗口焦点、确认交互与拖动，`tests/LinuxVerification/` 验证 Linux 的实际窗口与 MCP；`tests/SafeEditionVerification/` 检查无MCP版的排除结果。测试需分别使用对应平台及版本类型构建。

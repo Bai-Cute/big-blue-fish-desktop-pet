@@ -7,7 +7,7 @@ edition=${1:-Standard}; output=${2:-$root/release}
 [[ $edition == Standard || $edition == Safe ]]
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 ]] || { echo "需要 Apple Silicon Mac。" >&2; exit 1; }
 dotnet=${DOTNET:-$(command -v dotnet || echo "$HOME/.dotnet/dotnet")}
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$root/Version.props")
+version=$(sed -n 's:.*<MacVersion>\(.*\)</MacVersion>.*:\1:p' "$root/Version.props")
 cache="$root/.work/macos-download"; work="$root/.work/macos-$edition"
 title=蓝色大肥鱼; [[ $edition == Safe ]] && title=蓝色大肥鱼无MCP版
 app="$output/$title.app"; payload="$work/$title.app/Contents/MacOS"

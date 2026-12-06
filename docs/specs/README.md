@@ -1,6 +1,6 @@
 # 各版本行为规格
 
-[当前版本](../AGENT_FUNCTIONAL_SPEC.md)
+[当前版本](../CODE_SPEC.md)
 
 - [0.1.0](0.1.0.md)
 - [0.1.1](0.1.1.md)
@@ -24,4 +24,5 @@
 - [1.1.3](1.1.3.md)
 
 - [1.1.4](1.1.4.md)
-- [1.1.5（当前 Windows/Linux）](../AGENT_FUNCTIONAL_SPEC.md)
+- [1.1.5](1.1.5.md)
+- [1.1.6（当前 Windows/Linux，Mac 1.1.5）](../CODE_SPEC.md)

@@ -19,7 +19,7 @@ internal static class InstallationLifecycle
     private const string InfoName = "uninstall-info.json";
     private const string UninstallRoot = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
     internal const string ApplicationPathKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\BigBlueFish.exe";
-    private sealed record InstallInfo(string Directory, string[] Shortcuts, string UserSid);
+    private sealed record InstallInfo(string Directory, string[] Shortcuts, string UserSid, bool? StartMenuEnabled = null);
 
     internal static string ValidateDirectory(string directory)
     {
@@ -78,7 +78,8 @@ internal static class InstallationLifecycle
         var target = ValidateDirectory(directory);
         if (!File.Exists(Path.Combine(target, UninstallerName)))
             throw new IOException("安装文件中缺少卸载程序。");
-        var info = new InstallInfo(target, shortcuts, WindowsIdentity.GetCurrent().User!.Value);
+        var previous = PreviousInfo(target);
+        var info = new InstallInfo(target, (previous?.Shortcuts ?? []).Concat(shortcuts).Distinct(StringComparer.OrdinalIgnoreCase).ToArray(), WindowsIdentity.GetCurrent().User!.Value, previous?.StartMenuEnabled);
         File.WriteAllText(Path.Combine(target, InfoName), JsonSerializer.Serialize(info));
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         using var key = machine.CreateSubKey(UninstallRoot + "\\" + RegistrationName(target));
@@ -100,6 +101,37 @@ internal static class InstallationLifecycle
         application.SetValue("", Path.Combine(target, ApplicationName));
         application.SetValue("Path", target);
         MigrateStartupEntries(target);
+    }
+
+    private static InstallInfo? PreviousInfo(string target)
+    {
+        var path = Path.Combine(target, InfoName);
+        if (!File.Exists(path)) return null;
+        var info = JsonSerializer.Deserialize<InstallInfo>(File.ReadAllText(path));
+        return info != null && string.Equals(info.Directory, target, StringComparison.OrdinalIgnoreCase) ? info : null;
+    }
+
+    internal static bool ShouldCreateStartMenu(string directory) => PreviousInfo(directory)?.StartMenuEnabled != false;
+
+    private static void SaveInfo(string target, InstallInfo info)
+    {
+        var path = Path.Combine(target, InfoName);
+        File.WriteAllText(path + ".new", JsonSerializer.Serialize(info));
+        File.Move(path + ".new", path, overwrite: true);
+    }
+
+    internal static void SetStartMenuPreference(string directory, bool enabled)
+    {
+        var target = ValidateInstallation(directory);
+        SaveInfo(target, PreviousInfo(target)! with { StartMenuEnabled = enabled });
+    }
+
+    internal static void RecordShortcuts(string directory, params string[] shortcuts)
+    {
+        var target = ValidateInstallation(directory);
+        var path = Path.Combine(target, InfoName);
+        var info = JsonSerializer.Deserialize<InstallInfo>(File.ReadAllText(path))!;
+        SaveInfo(target, info with { Shortcuts = info.Shortcuts.Concat(shortcuts).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() });
     }
 
     // Preserve enabled startup entries while changing the executable name.
@@ -166,8 +198,9 @@ internal static class InstallationLifecycle
             RemoveShortcut(shortcut, executable);
             RemoveShortcut(shortcut, Path.Combine(target, LegacyApplicationName));
         }
-        var menuGroup = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "蓝色大肥鱼");
-        if (Directory.Exists(menuGroup) && !Directory.EnumerateFileSystemEntries(menuGroup).Any()) Directory.Delete(menuGroup);
+        foreach (var menuGroup in info.Shortcuts.Select(Path.GetDirectoryName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            try { if (Path.GetFileName(menuGroup) == "蓝色大肥鱼" && Directory.Exists(menuGroup) && !Directory.EnumerateFileSystemEntries(menuGroup).Any()) Directory.Delete(menuGroup); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
         foreach (var sid in Registry.Users.GetSubKeyNames().Where(s => s.StartsWith("S-1-5-21-") && !s.EndsWith("_Classes")))
         {
             using var user = Registry.Users.OpenSubKey(sid + @"\Software\Microsoft\Windows\CurrentVersion\Run", writable: true);

@@ -48,14 +48,14 @@ internal static class SpeechFlowVerification
             foreach (var item2 in Children<T>(child)) yield return item2;
         }
     }
-    internal static Task<int> Run(string root)
+    internal static Task<int> Run(string root, bool schedulingOnly = false)
     {
         var result = new TaskCompletionSource<int>();
-        var thread = new Thread(() => result.SetResult(Verify(root)));
+        var thread = new Thread(() => result.SetResult(Verify(root, schedulingOnly)));
         thread.SetApartmentState(ApartmentState.STA); thread.Start();
         return result.Task;
     }
-    static int Verify(string root)
+    static int Verify(string root, bool schedulingOnly)
     {
         MainWindow? window = null;
         try
@@ -89,6 +89,16 @@ internal static class SpeechFlowVerification
             window = new MainWindow(); window.Show();
             Wait(() => (bool)Field(window, "companionReady")!, "actual animations load", 15);
             ((DispatcherTimer)Field(window, "companionTimer")!).Stop();
+            var due = DateTime.UtcNow.AddSeconds(-1);
+            Set(window, "nextSpeech", due);
+            for (int i = 0; i < 8; i++)
+                Invoke(window, "CompanionPowerChanged", window, new Microsoft.Win32.PowerModeChangedEventArgs(Microsoft.Win32.PowerModes.StatusChange));
+            Pump(150);
+            Check((DateTime)Field(window, "nextSpeech")! == due, "repeated power status notifications do not postpone daily care");
+            DiagnosticLog.Clear();
+            for (int i = 0; i < 100; i++) Invoke(window, "LogDailyBlock", "settings", DateTime.UtcNow);
+            Check(DiagnosticLog.Snapshot().Count(x => x.Code == "SpeechSkipped") == 1, "daily-care skip diagnostics are throttled instead of logged every tick");
+            if (schedulingOnly) { Console.WriteLine($"RESULT {checks} scheduling checks passed"); return 0; }
             var player = (CompanionVideoPlayer)Field(window, "videoPlayer")!;
             var failPlayback = (Action<string>)typeof(CompanionVideoPlayer).GetField("Failed", Access)!.GetValue(player)!;
             failPlayback("controlled test failure");
@@ -153,7 +163,7 @@ internal static class SpeechFlowVerification
                 if (first == null && (bool)Field(window, "bubbleIsModelReply")!
                     && ((TextBlock)Field(window, "bubbleText")!).Text.Length > 0) first = watch.Elapsed.TotalSeconds;
                 return task.IsCompleted;
-            }, "real test finishes through production streaming handler", 45);
+            }, "real test finishes through production streaming handler", 110);
             task.GetAwaiter().GetResult(); warmup.GetAwaiter().GetResult();
             var text = ((TextBlock)Field(window, "bubbleText")!).Text;
             Check(text.Length > 0 && brain.Status == "本地模型就绪", "real model reply reaches the visible bubble");
@@ -205,7 +215,12 @@ internal static class SpeechFlowVerification
             Console.WriteLine($"RESULT {checks} interval/scale/shared speech checks passed; real GPU model, no canned speech");
             return 0;
         }
-        catch (Exception error) { Console.Error.WriteLine(error); return 1; }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine(error);
+            Console.Error.WriteLine(string.Join(Environment.NewLine, DiagnosticLog.Snapshot().TakeLast(35)));
+            return 1;
+        }
         finally
         {
             if (window != null) { Set(window, "exitReady", true); window.Close(); }

@@ -60,6 +60,68 @@ static class Program
         var window = new Window { Title = "animation verification", Width = 520, Height = 330, Content = image, Background = Brushes.Transparent, WindowStyle = WindowStyle.None, AllowsTransparency = true };
         using var player = new CompanionVideoPlayer(image);
         string? error = null; player.Failed += e => error = e; bool ended = false;
+        if (args.Contains("--worker-recovery"))
+        {
+            CompanionMediaWorker Worker() => (CompanionMediaWorker)typeof(CompanionVideoPlayer)
+                .GetField("decoderWorker", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(player)!;
+            try
+            {
+                window.Show(); Pump(100);
+                string clip = Path.Combine(AppContext.BaseDirectory, "assets/fish/待机呼吸休闲.webm");
+                player.Play(clip, false, () => { });
+                Wait(() => player.Frames > 10 || error != null, 15);
+                Check(error == null && player.Backend.StartsWith("GPU"), "isolated native worker presents real GPU frames");
+                Check(!Process.GetCurrentProcess().Modules.Cast<ProcessModule>().Any(m => m.ModuleName.Contains("gstreamer", StringComparison.OrdinalIgnoreCase)), "native GStreamer library is absent from the UI process");
+                int first = Worker().ProcessId!.Value;
+                player.Play(clip, true, () => { });
+                Wait(() => player.Frames > 10 || error != null, 15);
+                Check(Worker().ProcessId == first, "normal clip changes reuse one decoder process");
+                using (var decoder = Process.GetProcessById(first)) { decoder.Kill(); decoder.WaitForExit(5000); }
+                Wait(() => player.Backend.StartsWith("CPU") && player.Frames > 8 || error != null, 15);
+                Check(error == null && Worker().ProcessId != first, "native process loss preserves parent and falls back to compatibility playback");
+                VerifySingleHwndHitTest(window, image, true);
+                int replacement = Worker().ProcessId!.Value;
+                player.Paused = true; Pump(300); long frames = player.Frames; Pump(300);
+                Check(player.Frames == frames, "recovered playback still pauses");
+                player.Paused = false; Wait(() => player.Frames > frames + 3, 5);
+                using (var decoder = Process.GetProcessById(replacement)) { decoder.Kill(); decoder.WaitForExit(5000); }
+                Wait(() => error != null, 10);
+                Check(window.IsVisible, "compatibility decoder loss reports failure without terminating the UI");
+                error = null; player.Play(clip, false, () => { });
+                Wait(() => player.Frames > 5 || error != null, 15);
+                Check(error == null && player.Backend.StartsWith("CPU"), "playback can recover again after compatibility decoder loss");
+                replacement = Worker().ProcessId!.Value;
+                player.Dispose(); Pump(1000);
+                Check(!Process.GetProcesses().Any(p => { using (p) return p.Id == replacement; }), "disposing player terminates its private worker");
+                Console.WriteLine($"RESULT decoder crash recovery {checks} checks passed"); return 0;
+            }
+            finally { player.Dispose(); window.Close(); Pump(300); app.Shutdown(); }
+        }
+        if (args.Contains("--lifecycle-stress"))
+        {
+            int rounds = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 300;
+            try
+            {
+                window.ShowInTaskbar = false; window.ShowActivated = false;
+                window.Show(); Pump(100);
+                var files = Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "assets/fish"), "*.webm").Order().ToArray();
+                for (int i = 0; i < rounds; i++)
+                {
+                    error = null;
+                    player.Play(files[i % files.Length], i % 2 == 0, () => { });
+                    Wait(() => player.Frames >= 3 || error != null, 15);
+                    Check(error == null, "lifecycle playback " + i + " " + player.Backend);
+                    if (i % 4 == 0) { player.Paused = true; Pump(40); player.Paused = false; }
+                    if (i % 7 == 0) { window.Hide(); Pump(20); window.Show(); }
+                    // Exercise cancellation before the old decoder has finished disposing.
+                    if (i % 3 == 0) { player.Stop(); player.Play(files[(i + 1) % files.Length], false, () => { }); Pump(10); }
+                    if (i % 50 == 0) Console.WriteLine("STRESS round=" + i + " memory=" + Process.GetCurrentProcess().WorkingSet64);
+                }
+                Console.WriteLine($"RESULT lifecycle stress {rounds} rounds, {checks} checks passed");
+                return 0;
+            }
+            finally { player.Dispose(); window.Close(); Pump(1000); app.Shutdown(); }
+        }
         if (args.Contains("--all-clips"))
         {
             try
@@ -130,8 +192,11 @@ static class Program
         {
             window.Show(); Pump(100); player.Play(Path.Combine(AppContext.BaseDirectory, "assets/fish/待机呼吸休闲.webm"), false, () => { });
             Wait(() => player.PositionSeconds >= 2 || error != null, 12); Check(error == null && player.Backend.StartsWith("GPU"), "isolated GPU playback");
-            var proc = Process.GetCurrentProcess(); var cpu = proc.TotalProcessorTime; var before = player.RenderedFrames; var clock = Stopwatch.StartNew(); Pump(6000); proc.Refresh();
+            using var worker = Process.GetProcessById(((CompanionMediaWorker)typeof(CompanionVideoPlayer).GetField("decoderWorker", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(player)!).ProcessId!.Value);
+            var workerCpu = worker.TotalProcessorTime;
+            var proc = Process.GetCurrentProcess(); var cpu = proc.TotalProcessorTime; var before = player.RenderedFrames; var clock = Stopwatch.StartNew(); Pump(6000); proc.Refresh(); worker.Refresh();
             Console.WriteLine($"GPU BENCH fps={(player.RenderedFrames - before) / clock.Elapsed.TotalSeconds:F2} cpu={(proc.TotalProcessorTime - cpu).TotalSeconds / clock.Elapsed.TotalSeconds / Environment.ProcessorCount * 100:F3}% memory={proc.WorkingSet64 / 1048576d:F1}MiB");
+            Console.WriteLine($"GPU TOTAL cpu={((proc.TotalProcessorTime - cpu) + (worker.TotalProcessorTime - workerCpu)).TotalSeconds / clock.Elapsed.TotalSeconds / Environment.ProcessorCount * 100:F3}% memory={(proc.WorkingSet64 + worker.WorkingSet64) / 1048576d:F1}MiB (parent + decoder)");
             player.Dispose(); window.Close(); Pump(300); app.Shutdown(); return 0;
         }
         if (args.Contains("--receiver"))

@@ -19,6 +19,12 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
+        if (e.Args.Length == 2 && e.Args[0] == "--media-worker")
+        {
+            int result;
+            try { result = CompanionMediaWorker.Run(e.Args[1]); } catch { result = 1; }
+            Shutdown(result); return;
+        }
         try { Environment.CurrentDirectory = BigBlueFish.Deployment.ApplicationData.Prepare(AppContext.BaseDirectory); }
         catch (Exception error)
         {
@@ -27,6 +33,7 @@ public partial class App : Application
         }
         Args = e.Args;
         base.OnStartup(e);
+        new MainWindow().Show();
     }
 
     private void RecordException(Exception exception, bool fatal)

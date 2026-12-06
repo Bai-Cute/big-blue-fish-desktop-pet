@@ -104,6 +104,7 @@ internal static class Checks
     {
         try
         {
+            if (args.Length == 2 && args[0] == "--completion") return CompletionVerification.Run(args[1]);
             if (args.Length == 2 && args[0] == "--download-interrupt-worker") return DeploymentVerification.InterruptWorker(args[1]);
             if (args.Length == 2 && args[0] == "--entry-only")
             {
@@ -153,7 +154,7 @@ internal static class Checks
             Check(InstallationLifecycle.MigrateStartupCommand($"\"{target}-other\\VPet-Simulator.Windows.exe\"", target)
                 == $"\"{target}-other\\VPet-Simulator.Windows.exe\"", "upgrade leaves unrelated startup entry alone");
             using var versionStream = typeof(Checks).Assembly.GetManifestResourceStream(typeof(Checks).Assembly.GetManifestResourceNames().Single(n => n.EndsWith("Version.props")))!;
-            string expectedVersion = XDocument.Load(versionStream).Descendants("Version").Single().Value;
+            string expectedVersion = XDocument.Load(versionStream).Descendants("Version").Single(x => x.Attribute("Condition") == null).Value;
             Check(InstallerForm.ProductVersion == expectedVersion, "installer product version matches Version.props");
             VerifyInstallerEntry(args[0]);
             using var stream = InstallerForm.OpenPayload(args[0]);

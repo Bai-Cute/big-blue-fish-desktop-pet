@@ -33,7 +33,7 @@ def run(*command, **kwargs):
 
 
 info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-expected_version = ET.parse(pathlib.Path(__file__).resolve().parents[1] / "Version.props").findtext(".//Version")
+expected_version = ET.parse(pathlib.Path(__file__).resolve().parents[1] / "Version.props").findtext(".//MacVersion")
 check(info["CFBundleShortVersionString"] == expected_version, "bundle product version")
 for name in ["BigBlueFish.Mac", "libcoreclr.dylib", "libhostfxr.dylib",
              "runtime/llama-server", "runtime/BigBlueFish.RunnerGuard",
