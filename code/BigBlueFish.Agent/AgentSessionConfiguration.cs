@@ -67,6 +67,21 @@ public sealed class AgentSessionConfiguration
             options = legacy.ToArray(); Revision++;
         }
     }
+    /// <summary>Replacement for a retired model id: an offered family alias (haiku for claude-haiku-4-5-…), else the newest offered family member (gpt-6.2-sol for gpt-6.1-sol).</summary>
+    public static string? Family(string retired, IEnumerable<string> offered)
+    {
+        static string[] Words(string id) => id.ToLowerInvariant().Split(['-', '_', '.', '/', ':', ' '], StringSplitOptions.RemoveEmptyEntries).Where(w => !w.All(char.IsAsciiDigit)).ToArray();
+        static long[] Version(string id) => System.Text.RegularExpressions.Regex.Matches(id, @"\d+").Select(m => long.TryParse(m.Value, out var n) ? n : 0).ToArray();
+        string[] words = Words(retired);
+        var members = offered.Where(v => v != retired && Words(v) is { Length: > 0 } w && w.All(words.Contains)).ToList();
+        static int Newer(long[] a, long[] b)
+        {
+            for (int i = 0; i < Math.Min(a.Length, b.Length); i++) if (a[i] != b[i]) return a[i].CompareTo(b[i]);
+            return a.Length.CompareTo(b.Length);
+        }
+        return members.FirstOrDefault(v => !v.Any(char.IsAsciiDigit))
+            ?? members.OrderByDescending(Version, Comparer<long[]>.Create(Newer)).FirstOrDefault();
+    }
     private static void AddChoice(JsonElement item, string group, List<AgentConfigChoice> choices)
     {
         if (item.ValueKind != JsonValueKind.Object) return;

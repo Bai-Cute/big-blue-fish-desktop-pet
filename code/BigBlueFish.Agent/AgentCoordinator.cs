@@ -488,7 +488,14 @@ public sealed class AgentCoordinator : IDisposable
                 DiagnosticLog.Write(DiagnosticEvent.AgentConnected, kind: harness.Id, state: created ? "created" : "restored");
                 // Harnesses seed each session from their global config (Claude Code: ~/.claude/settings.json); keep the fish's own picks.
                 var advertised = Configuration.Options;
-                foreach (var (id, value) in SavedConfiguration().OrderBy(p => advertised.FirstOrDefault(o => o.Id == p.Key)?.Category != "model"))
+                var picks = SavedConfiguration();
+                if (advertised.FirstOrDefault(o => o.Category == "model") is { } model && picks.TryGetValue(model.Id, out var wanted) && !model.Choices.Any(c => c.Value == wanted))
+                {
+                    // The saved model was retired: take its family, or keep the harness's default model and configs.
+                    if (AgentSessionConfiguration.Family(wanted, model.Choices.Select(c => c.Value)) is { } family) picks[model.Id] = family;
+                    else picks.Clear();
+                }
+                foreach (var (id, value) in picks.OrderBy(p => advertised.FirstOrDefault(o => o.Id == p.Key)?.Category != "model"))
                 {
                     // Re-read: a model change can replace dependent options. A missing option makes Apply throw, which is swallowed below.
                     if (Configuration.Options.FirstOrDefault(o => o.Id == id)?.CurrentValue == value) continue;

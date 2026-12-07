@@ -43,5 +43,10 @@ static class WorkspaceVerification
         check(config.Options.Length == 2 && config.Options[0].Method == "session/set_model", "legacy model and mode selectors use native compatibility methods");
         check(new AcpException(JsonSerializer.SerializeToElement(new {code=-32002,message="Resource not found"})).SessionMissing, "missing saved session defaults to fresh session");
         check(!new AcpException(JsonSerializer.SerializeToElement(new {code=-32000,message="Session authentication expired"})).SessionMissing, "authentication error does not discard saved conversation");
+        string[] claudeModels = ["default", "opus", "sonnet", "haiku", "claude-haiku-5-6", "claude-opus-5"], codexModels = ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-sol", "gpt-5.6-luna"];
+        check(AgentSessionConfiguration.Family("claude-haiku-5-5", claudeModels) == "haiku", "retired pinned model falls back to its family alias first");
+        check(AgentSessionConfiguration.Family("claude-haiku-5-5", claudeModels.Where(c => c != "haiku")) == "claude-haiku-5-6", "without an alias the newest family member is chosen");
+        check(AgentSessionConfiguration.Family("gpt-6.1-sol", codexModels) == "gpt-6.2-sol", "OpenAI model family picks newest version");
+        check(AgentSessionConfiguration.Family("haiku", ["default", "opus", "sonnet"]) == null && AgentSessionConfiguration.Family("gpt-6.1-terra", codexModels) == null, "retired family without members keeps harness default");
     }
 }
