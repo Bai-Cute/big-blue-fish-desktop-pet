@@ -171,6 +171,7 @@ try
     await Until(() => permissions == 1 && said.Count == 2 && !host.Busy, "permission JSON-RPC response completes tool turn");
     host.Reconnect();
     await Until(() => host.Connected && host.SessionId == firstSession && !host.Busy, "reconnect retains fish session");
+    await Until(() => host.CurrentModel == "accurate" && host.Configuration.Options.Single(o => o.Id == "permission_flag").CurrentValue == "true", "fish-selected configuration reapplied over harness defaults after reconnect");
     await Task.Delay(250);
     Check(said.Count == 2, "replayed assistant history does not speak again");
     host.Configure("opencode", new(true, true, true));
