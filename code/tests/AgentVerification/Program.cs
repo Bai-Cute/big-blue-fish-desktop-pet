@@ -171,6 +171,7 @@ try
     await Until(() => permissions == 1 && said.Count == 2 && !host.Busy, "permission JSON-RPC response completes tool turn");
     host.Reconnect();
     await Until(() => host.Connected && host.SessionId == firstSession && !host.Busy, "reconnect retains fish session");
+    await Until(() => host.CurrentModel == "accurate" && host.Configuration.Options.Single(o => o.Id == "permission_flag").CurrentValue == "true", "fish-selected configuration reapplied over harness defaults after reconnect");
     await Task.Delay(250);
     Check(said.Count == 2, "replayed assistant history does not speak again");
     host.Configure("opencode", new(true, true, true));
@@ -282,9 +283,28 @@ try
     Check(host.Configuration.Options.All(o => o.Method != "session/set_config_option"), "legacy-only Agent produces compatibility selectors");
     await host.SetConfiguration("$legacy-mode", "code");
     Check(host.Configuration.Options.Single(o => o.Category == "mode").CurrentValue == "code", "legacy mode change acknowledged");
+    await host.SetConfiguration("$legacy-mode", "ask");
+    string configurationPath = Path.Combine(root, "host", "configuration", "opencode.json");
+    string savedConfiguration = File.ReadAllText(configurationPath);
     File.WriteAllText(Path.Combine(second, "fixture-mode-override"), "");
-    await host.SetConfiguration("$legacy-mode", "code");
+    bool overrideReported = false;
+    try { await host.SetConfiguration("$legacy-mode", "code"); }
+    catch (InvalidOperationException error) { overrideReported = error.Message.Contains("本次选择未保存"); }
+    Check(overrideReported, "Agent override is reported instead of treating the requested choice as applied");
     Check(host.Configuration.Options.Single(o => o.Category == "mode").CurrentValue == "ask", "Agent-reported mode takes precedence over requested value");
+    Check(File.ReadAllText(configurationPath) == savedConfiguration, "unapplied choice preserves the previous saved configuration byte for byte");
+    File.Delete(Path.Combine(second, "fixture-mode-override"));
+    host.Reconnect();
+    await Until(() => host.Connected && !host.Busy && host.Configuration.Options.Single(o => o.Category == "mode").CurrentValue == "ask", "reconnect restores the last confirmed choice rather than the rejected request");
+    await host.SetConfiguration("$legacy-mode", "code");
+    using (var restarted = new AgentCoordinator(Path.Combine(root, "host"), fakeBridge, pipe, (_, _) => Task.FromResult<string?>(null)))
+    {
+        restarted.Configure("opencode", new(true, false, false));
+        await Until(() => restarted.Connected && !restarted.Busy && restarted.Configuration.Options.Any(o => o.Category == "mode" && o.CurrentValue == "code"), "a new coordinator restores confirmed settings from disk over harness defaults");
+        string restoredSession = restarted.SessionId;
+        restarted.NewConversation();
+        await Until(() => restarted.Connected && restarted.SessionId != restoredSession && !restarted.Busy && restarted.Configuration.Options.Any(o => o.Category == "mode" && o.CurrentValue == "code"), "a fresh conversation reapplies confirmed settings without changing the saved choice");
+    }
     await host.OpenWorkspace(home); await Until(() => host.Connected && host.SessionId == savedHome, "return to workspace restores its own conversation");
     Check(File.ReadAllText(Path.Combine(home, "office.txt")) == "work persists", "conversation and workspace switches preserve user project files");
     host.SendUser("wait"); await Until(() => host.Busy, "workspace-switch cancellation has an active turn");

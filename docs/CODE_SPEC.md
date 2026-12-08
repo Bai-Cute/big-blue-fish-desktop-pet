@@ -1,4 +1,4 @@
-# 蓝色大肥鱼 1.1.6 行为规格
+# 蓝色大肥鱼 1.1.7 行为规格
 
 ## 运行平台与发行类型
 
@@ -46,6 +46,8 @@ Windows 使用 `Local\BlueWhaleCompanion` 互斥量限制同一登录会话中�
 读取时会限制尺寸、动作间隔、餐时、气泡驻留索引等字段；无效地区归到默认区县。说话区间下限会归到支持的档位。气泡尺寸非有限值归到1。AgentEnabled 为 false 时 PuppetMode 被置为 false。
 
 开机启动是系统设置，不保存在上述 JSON 字段中。Windows 使用当前用户 Run 键，名称为 BlueWhaleCompanion；Linux 使用当前用户配置目录的 autostart/bigbluefish.desktop。MCP 以 StartupEnabled 字段读取和修改该设置。
+
+Agent 会话配置不在上述 JSON 字段中。在设置中修改后，仅在 Agent 报告的实际值与所选值一致时，将模型与配置项按 Harness 保存到 `agent/configuration/<harness>.json`，键为 Agent 报告的配置项编号。Harness 在每次新建或恢复会话时按自身全局配置（如 Claude Code 的 `~/.claude/settings.json`）重设当前值；连接建立后桌宠先恢复已保存的模型，再恢复其余项，仅发送 Agent 仍提供的项与取值，失败的项保持 Agent 报告的值。已保存的模型不再提供时，将模型编号按连字符、下划线、点、斜杠、冒号和空格拆分并去掉纯数字词，候选的其余词均须出现在原模型名称中，允许候选省略型号词。优先使用不含数字的匹配名称（如 `claude-haiku-4-5-…` 对应 `haiku`）；否则按编号中的数字段降序选择匹配候选，再恢复其余项；没有匹配候选时不恢复任何已保存项，模型与其余配置均保持 Harness 默认值。保存文件不随回退改写，原模型重新提供时恢复。Agent 报告的实际值与所选值不一致时，设置页保留实际状态并提示本次选择未保存，原保存记录不变。桌宠不写入 Harness 的全局配置。
 
 ## 窗口、显示与用户操作
 
@@ -296,7 +298,7 @@ Apple Silicon macOS 入口使用 BigBlueFish.Mac，链接 Avalonia 桌宠和共�
 
 ## 版本与构建工具行为
 
-根目录 Version.props 指定 Windows/Linux 产品版本1.1.6，文件版本与程序集版本为1.1.6.0；相应MCP桥接程序、安装器与卸载器从同一版本属性生成。MacVersion 单独指定 macOS 产品版本1.1.5，Mac程序及其 osx-arm64 共享组件、应用包元数据与DMG名称使用该版本。CompanionEdition 为 Standard 或 Safe，Safe 对应无MCP版；当前标准发行采用 OCR 读屏。
+根目录 Version.props 指定 Windows/Linux 产品版本1.1.7，文件版本与程序集版本为1.1.7.0；相应MCP桥接程序、安装器与卸载器从同一版本属性生成。MacVersion 单独指定 macOS 产品版本1.1.5，Mac程序及其 osx-arm64 共享组件、应用包元数据与DMG名称使用该版本。CompanionEdition 为 Standard 或 Safe，Safe 对应无MCP版；当前标准发行采用 OCR 读屏。
 
 PowerShell 构建与测试脚本以带 BOM 的 UTF-8 保存，兼容 Windows PowerShell 对中文脚本的读取。PowerShellEncodingVerification.ps1 枚举 Git 已跟踪及未忽略的 .ps1 文件，检查 UTF-8 BOM 并通过 PowerShell 语法解析器读取；检查失败抛出错误。code/test.ps1 在其他检查前调用此脚本。
 
@@ -328,7 +330,6 @@ Windows 与 Linux 的设置页均有“日志控制台”，标准版和无MCP�
 
 | 动作 Id | 池 Pool | 基础 Weight | 附加规则 |
 | --- | --- | ---: | --- |
-
 | 三球抛接 | Event | 100 | — |
 | 下五子棋 | Event | 100 | — |
 | 东张西望 | Event | 1000 | — |

@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
     <CompanionInputMode Condition="'$(CompanionInputMode)' == ''">Ocr</CompanionInputMode>
-    <Version>1.1.6</Version>
+    <Version>1.1.7</Version>
     <MacVersion>1.1.5</MacVersion>
     <Version Condition="'$(RuntimeIdentifier)' == 'osx-arm64' Or '$(MSBuildProjectName)' == 'BigBlueFish.Mac'">$(MacVersion)</Version>
     <!-- Keep the self-contained runtime; avoid CET startup failures on older Windows patches. -->

@@ -234,6 +234,10 @@ public sealed class AgentCoordinator : IDisposable
                         var selection = (KeyValuePair<string, string>)request.Detail;
                         await Configuration.Apply(connection!, sessionId, selection.Key, selection.Value, turn.Token);
                         CurrentModel = Configuration.Model;
+                        if (Configuration.Options.FirstOrDefault(o => o.Id == selection.Key)?.CurrentValue != selection.Value)
+                            throw new InvalidOperationException("Agent 未采用所选配置，已保留其实际状态；本次选择未保存。");
+                        var chosen = SavedConfiguration(); chosen[selection.Key] = selection.Value;
+                        AtomicText.Write(ConfigurationPath, JsonSerializer.Serialize(chosen));
                         Report("已连接 · " + HarnessCatalog.Get(harnessId).Name, "Agent 配置已更新。");
                         request.Completion?.TrySetResult(true); continue;
                     }
@@ -484,12 +488,35 @@ public sealed class AgentCoordinator : IDisposable
                 }
                 token.ThrowIfCancellationRequested();
                 DiagnosticLog.Write(DiagnosticEvent.AgentConnected, kind: harness.Id, state: created ? "created" : "restored");
+                // Harnesses seed each session from their global config (Claude Code: ~/.claude/settings.json); keep the fish's own picks.
+                var advertised = Configuration.Options;
+                var picks = SavedConfiguration();
+                if (advertised.FirstOrDefault(o => o.Category == "model") is { } model && picks.TryGetValue(model.Id, out var wanted) && !model.Choices.Any(c => c.Value == wanted))
+                {
+                    // The saved model was retired: take its family, or keep the harness's default model and configs.
+                    if (AgentSessionConfiguration.Family(wanted, model.Choices.Select(c => c.Value)) is { } family) picks[model.Id] = family;
+                    else picks.Clear();
+                }
+                foreach (var (id, value) in picks.OrderBy(p => advertised.FirstOrDefault(o => o.Id == p.Key)?.Category != "model"))
+                {
+                    // Re-read: a model change can replace dependent options. A missing option makes Apply throw, which is swallowed below.
+                    if (Configuration.Options.FirstOrDefault(o => o.Id == id)?.CurrentValue == value) continue;
+                    try { await Configuration.Apply(client, sessionId, id, value, token); }
+                    catch (Exception e) when (e is AcpException or IOException or ArgumentException or InvalidOperationException) { }
+                }
+                CurrentModel = Configuration.Model;
                 retryAfter = DateTimeOffset.MinValue;
                 Report("已连接 · " + harness.Name, created && saved != null ? "已建立新对话。" : !RestoresSessions ? "双击鱼鱼即可对话；此 Agent 未提供重启后恢复会话的能力。" : "正在使用鱼鱼专用对话，双击鱼鱼即可输入。");
             }
             catch { if (connection == client) { connection = null; sessionId = ""; } await client.DisposeAsync(); throw; }
         }
         finally { connecting.Release(); }
+    }
+    private string ConfigurationPath => Path.Combine(root, "configuration", HarnessCatalog.Get(harnessId).Id + ".json");
+    private Dictionary<string, string> SavedConfiguration()
+    {
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(ConfigurationPath)) ?? []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
     }
     private AcpConnection CreateConnection(ProcessStartInfo start)
     {

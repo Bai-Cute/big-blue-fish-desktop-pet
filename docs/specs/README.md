@@ -25,4 +25,5 @@
 
 - [1.1.4](1.1.4.md)
 - [1.1.5](1.1.5.md)
-- [1.1.6（当前 Windows/Linux，Mac 1.1.5）](../CODE_SPEC.md)
+- [1.1.6（Windows/Linux，Mac 1.1.5）](1.1.6.md)
+- [1.1.7（当前 Windows/Linux，Mac 1.1.5）](../CODE_SPEC.md)
