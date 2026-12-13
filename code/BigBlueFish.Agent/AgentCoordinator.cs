@@ -269,7 +269,7 @@ public sealed class AgentCoordinator : IDisposable
                         }
                     }
                     if (request.Kind == "start_care") initialCare = false;
-                    var skills = Skills; skills.Install(); // picks up persona edits made outside the settings dialog
+                    var skills = Skills; skills.SyncPersona(); // picks up persona edits made outside the settings dialog
                     string persona = PersonaCard(skills.Persona());
                     string fingerprint = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(skills.Guide())));
                     string setup = guideFingerprint != fingerprint

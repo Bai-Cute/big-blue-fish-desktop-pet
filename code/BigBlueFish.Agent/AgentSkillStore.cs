@@ -39,7 +39,7 @@ public sealed class AgentSkillStore
         }
         SyncPersona();
     }
-    private void SyncPersona()
+    public void SyncPersona()
     {
         string fallback = Resource("persona.md");
         bool Unedited(string text) => text == fallback || Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
