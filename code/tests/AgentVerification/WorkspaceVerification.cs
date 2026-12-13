@@ -11,6 +11,13 @@ static class WorkspaceVerification
         var claude = new AgentSkillStore(data, HarnessCatalog.Get("claude"), store.Current);
         var codex = new AgentSkillStore(data, HarnessCatalog.Get("codex"), store.Current); claude.Install(); codex.Install();
         check(claude.Workspace == codex.Workspace && claude.DirectoryPath != codex.DirectoryPath, "harnesses share user files with native skill discovery directories");
+        string shipped = claude.Persona();
+        check(shipped.Contains(AgentSkillStore.SelfNamePlaceholder) && !shipped.Contains("鱼鱼"), "shipped persona card uses the self-name placeholder, not a hardcoded name");
+        string legacyDefault = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "legacy-default-persona.md"));
+        AtomicText.Write(claude.SharedPersonaPath, legacyDefault.Replace("\n", "\r\n")); claude.Install();
+        check(claude.Persona() == shipped, "untouched old default card is upgraded to the placeholder card");
+        AtomicText.Write(claude.SharedPersonaPath, legacyDefault + "\n主人改过的一句。"); claude.Install();
+        check(claude.Persona().EndsWith("主人改过的一句。"), "edited old card is kept");
         AtomicText.Write(claude.SharedPersonaPath, "自称鲸鲸"); codex.Install();
         check(File.ReadAllText(codex.PersonaPath) == "自称鲸鲸" && codex.Persona() == "自称鲸鲸", "one persona card is mirrored to every harness");
         File.SetLastWriteTimeUtc(codex.SharedPersonaPath, DateTime.UtcNow.AddMinutes(-1)); AtomicText.Write(codex.PersonaPath, "自称鲸鲸，Agent 改过"); codex.Install(); claude.Install();

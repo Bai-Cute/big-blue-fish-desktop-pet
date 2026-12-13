@@ -19,6 +19,9 @@ public sealed class AgentSkillStore
     }
     private string MirrorDirectory(string skillDirectory) => Path.Combine(Workspace, skillDirectory.Replace('/', Path.DirectorySeparatorChar), "big-blue-fish");
     public string Persona() => File.ReadAllText(SharedPersonaPath);
+    // The 1.1.0–1.1.8-beta.2 default card (hardcoded 鱼鱼); an untouched copy is upgraded to the placeholder card.
+    private const string LegacyDefaultPersonaHash = "EC6828A228D3F67748BB2589312071F8A4374D4EEAC3A81815CBEED520768D10";
+    public const string SelfNamePlaceholder = "{{自称}}";
     public void Install()
     {
         Directory.CreateDirectory(DirectoryPath);
@@ -39,13 +42,16 @@ public sealed class AgentSkillStore
     private void SyncPersona()
     {
         string fallback = Resource("persona.md");
+        bool Unedited(string text) => text == fallback || Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Trim().TrimStart('﻿')))) == LegacyDefaultPersonaHash;
         if (!File.Exists(SharedPersonaPath))
         {
-            // Adopt the card edited before personas were shared: an edited copy beats a default one, then the newest.
+            // Adopt the newest card edited before personas were shared; untouched defaults get the current default.
             string? legacy = HarnessCatalog.All.Select(h => Path.Combine(MirrorDirectory(h.SkillDirectory), "persona.md")).Distinct().Where(File.Exists)
-                .OrderBy(p => File.ReadAllText(p) == fallback).ThenByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+                .Where(p => !Unedited(File.ReadAllText(p))).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
             AtomicText.Write(SharedPersonaPath, legacy == null ? fallback : File.ReadAllText(legacy));
         }
+        else if (File.ReadAllText(SharedPersonaPath) is var current && current != fallback && Unedited(current)) AtomicText.Write(SharedPersonaPath, fallback);
         string shared = File.ReadAllText(SharedPersonaPath);
         string? local = File.Exists(PersonaPath) ? File.ReadAllText(PersonaPath) : null;
         if (local == shared) return;

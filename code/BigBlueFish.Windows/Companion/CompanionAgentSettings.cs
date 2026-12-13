@@ -121,7 +121,7 @@ public partial class MainWindow
     {
         if (agent == null) return;
         var skills = agent.Skills; skills.Install();
-        var dialog = new ModernWindow("鱼鱼人设", "鱼鱼人设", "所有 Agent 与工作区共用这一份人设卡；保存后在下一轮消息中应用，可修改或清空。", 700, 620) { Owner = owner };
+        var dialog = new ModernWindow("鱼鱼人设", "鱼鱼人设", "所有 Agent 与工作区共用这一份人设卡；保存后在下一轮消息中应用，可修改或清空。名字写作 {{自称}}，会换成常规设置中的自称。", 700, 620) { Owner = owner };
         var editor = new TextBox { Text = skills.Persona(), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         dialog.Body.Children.Add(editor);
         dialog.Actions.Children.Add(ModernUI.Button("保存", () => { AtomicText.Write(skills.SharedPersonaPath, editor.Text); skills.Install(); dialog.Close(); }, true));

@@ -541,12 +541,13 @@ public sealed class AgentCoordinator : IDisposable
         finally { connecting.Release(); }
     }
     /// <summary>The rendered card sent to the Agent, or "" when the user left persona.md blank to keep the Agent's own setup.</summary>
+    private string Named(string text) => text.Replace(AgentSkillStore.SelfNamePlaceholder, SelfName).Replace("鱼鱼", SelfName);
     internal string PersonaCard(string persona)
     {
         persona = persona.Trim();
         if (persona.Length == 0) return "";
         return $"【当前人设卡 persona.md】\n你的自称是“{SelfName}”。下面的人设卡决定你在桌宠气泡中的名字、自称、称呼和语气，取代 Agent 默认身份和本对话早先出现的其他自称。\n"
-            + persona.Replace("鱼鱼", SelfName) + "\n【人设卡结束】";
+            + Named(persona) + "\n【人设卡结束】";
     }
     private string ConfigurationPath =>Path.Combine(root, "configuration", HarnessCatalog.Get(harnessId).Id + ".json");
     private Dictionary<string, string> SavedConfiguration()
@@ -613,7 +614,7 @@ public sealed class AgentCoordinator : IDisposable
 
     public object ExecuteTool(string name, JsonElement args)
     {
-        if (name == "get_operation_guide") { Skills.Install(); return new { guide = Skills.Guide(), skillPath = Skills.SkillPath, personaPath = Skills.PersonaPath }; }
+        if (name == "get_operation_guide") { Skills.Install(); return new { guide = File.ReadAllText(Skills.SkillPath) + "\n\n" + Named(Skills.Persona()), skillPath = Skills.SkillPath, personaPath = Skills.PersonaPath }; }
         if (name == "get_wakeups") return new { reservations = Wakeups.List(harnessId, sessionId), active = mode.Enabled && mode.Puppet };
         if (name == "cancel_wakeup") return new { cancelled = Wakeups.Cancel(harnessId, sessionId, args.GetProperty("id").GetString()!) };
         if (name != "schedule_wakeup") throw new ArgumentException("未知预约工具。");
