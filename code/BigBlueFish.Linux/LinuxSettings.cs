@@ -30,7 +30,7 @@ internal sealed partial class LinuxPetWindow
     }
     void ApplySettings(PixelPoint? requestedPosition = null)
     {
-        speechVersion++; brain.Stop(); brain.UseGpu = Preferences.GpuEnabled; brain.StopOnBattery = Preferences.StopModelOnBattery; brain.WeatherRegionCode = Preferences.WeatherRegionCode;
+        speechVersion++; brain.Stop(); brain.UseGpu = Preferences.GpuEnabled; brain.StopOnBattery = Preferences.StopModelOnBattery; brain.WeatherRegionCode = Preferences.WeatherRegionCode; brain.SelfName = Preferences.SelfName;
         ConfigureAgent();
         Rescale(); var appliedPosition = Clamp(requestedPosition); nextSpeech = DateTime.UtcNow.Add(Preferences.NextSpeechDelay(random)); nextEvent = DateTime.UtcNow.AddSeconds(Preferences.AnimationIntervalSeconds); nextWarmup = DateTime.MinValue;
         if (!Preferences.HideOnFullscreen && fullscreenHidden) { fullscreenHidden = false; if (!hidden) Show(); }
@@ -121,6 +121,18 @@ internal sealed partial class LinuxPetWindow
                 choices.Children.Add(card);
             }
 #endif
+            body.Children.Add(new TextBlock { Text = "自称", Margin = new Thickness(0, 4, 0, 4) });
+            var selfName = new TextBox { Text = Preferences.SelfName, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+            selfName.TextChanged += (_, _) => {
+                string name = CompanionPreferences.NormalizeSelfName(selfName.Text);
+                if (name == Preferences.SelfName) return;
+                Preferences.SelfName = brain.SelfName = name;
+#if !COMPANION_SAFE
+                if (agent != null) agent.SelfName = name;
+#endif
+                Save();
+            };
+            body.Children.Add(selfName); body.Children.Add(Paragraph("问候、告别、本地模型吐字和 Agent 人设卡中的“鱼鱼”都会换成这个名字；留空恢复“鱼鱼”。"));
             Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
             Slider("文字气泡大小（%）", Preferences.BubbleScale * 100, 50, 200, value => { Preferences.BubbleScale = value / 100; MoveBubble(); }, 5);
             Toggle("开机启动", StartupEnabled, SetStartup); Toggle("全屏时自动隐藏桌宠", Preferences.HideOnFullscreen, value => { Preferences.HideOnFullscreen = value; ApplySettings(); });

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -35,6 +36,15 @@ internal sealed class CompanionPreferences
     public bool AgentRespondToClick { get; set; }
     public bool AgentRespondToDrag { get; set; }
     public bool ChatLogShowAll { get; set; }
+    /// <summary>The pet's self-name; replaces the built-in "鱼鱼" in greetings, local prompts and the Agent persona card.</summary>
+    public string SelfName { get; set; } = DefaultSelfName;
+    internal const string DefaultSelfName = "鱼鱼";
+    internal static string NormalizeSelfName(string? name)
+    {
+        string value = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return value.Length == 0 ? DefaultSelfName : value.Length > 8 ? value[..8] : value;
+    }
+    internal static string Named(string text, string selfName) => text.Replace(DefaultSelfName, selfName);
     // Old UI/animation helpers use this internal alias. Legacy MCP settings do not turn on a new CLI connection.
     [JsonIgnore] public bool McpEnabled { get => AgentEnabled; set => AgentEnabled = value; }
     public bool PuppetMode { get; set; }
@@ -129,6 +139,7 @@ internal sealed class CompanionPreferences
                     s.SpeechMinMinutes = NormalizeSpeechMinimum(s.SpeechMinMinutes);
                     s.BubbleDurationIndex = Math.Clamp(s.BubbleDurationIndex, 0, BubbleDurations.Length - 1);
                     s.WeatherRegionCode = CompanionRegions.District(s.WeatherRegionCode).Code;
+                    s.SelfName = NormalizeSelfName(s.SelfName);
                     return s;
                 }
             }

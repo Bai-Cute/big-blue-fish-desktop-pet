@@ -21,12 +21,12 @@ public partial class MainWindow
     private int consecutiveAnimationFailures;
     private long animationRevision;
     private System.Windows.Threading.DispatcherTimer? animationRetry;
-    private static string WelcomeText(DateTime now)
+    private string WelcomeText(DateTime now)
     {
         string period = now.Hour switch { >= 5 and < 11 => "早上", >= 11 and < 14 => "中午", >= 14 and < 18 => "下午", _ => "晚上" };
-        return $"主人{period}好，鱼鱼给主人请安啦~";
+        return $"主人{period}好，{preferences.SelfName}给主人请安啦~";
     }
-    private const string FarewellText = "主人再见~鱼鱼喜欢主人哦";
+    private string FarewellText => $"主人再见~{preferences.SelfName}喜欢主人哦";
     private void ShowGreetingNotice(string text)
     {
         ShowCompanionNotice(text);

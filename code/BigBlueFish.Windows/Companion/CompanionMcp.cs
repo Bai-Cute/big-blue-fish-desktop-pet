@@ -99,6 +99,7 @@ public partial class MainWindow
     private void ConfigureAgent()
     {
         UpdateAgentPowerPolicy();
+        if (agent != null) agent.SelfName = preferences.SelfName;
         agent?.Configure(preferences.AgentHarnessId, new(preferences.AgentEnabled, preferences.PuppetMode, preferences.AgentDailySpeech));
         if (!AgentDailyActive) nextWarmup = DateTime.MinValue;
     }

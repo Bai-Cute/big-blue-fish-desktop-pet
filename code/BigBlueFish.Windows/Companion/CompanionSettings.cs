@@ -191,6 +191,20 @@ public partial class MainWindow
             Grid.SetColumn(card, winter ? 1 : 0);
             choices.Children.Add(card);
         }
+        p.Children.Add(new TextBlock { Text = "自称", Margin = new Thickness(0, 7, 0, 4) });
+        var selfName = new TextBox { Text = preferences.SelfName, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+        selfName.TextChanged += (_, _) =>
+        {
+            string name = CompanionPreferences.NormalizeSelfName(selfName.Text);
+            if (name == preferences.SelfName) return;
+            preferences.SelfName = brain.SelfName = name;
+#if !COMPANION_SAFE
+            if (agent != null) agent.SelfName = name;
+#endif
+            SaveCompanion();
+        };
+        p.Children.Add(selfName);
+        Hint("问候、告别、本地模型吐字和 Agent 人设卡中的“鱼鱼”都会换成这个名字；留空恢复“鱼鱼”。");
         Toggle("全屏时自动隐藏桌宠", preferences.HideOnFullscreen, v =>
         {
             preferences.HideOnFullscreen = v;

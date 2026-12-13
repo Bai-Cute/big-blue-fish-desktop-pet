@@ -48,6 +48,7 @@ internal sealed class CompanionBrain : IDisposable
     internal bool UseGpu { get; set; } = true;
     internal bool StopOnBattery { get; set; } = true;
     internal string WeatherRegionCode { get; set; } = CompanionRegions.DefaultCode;
+    internal string SelfName { get; set; } = CompanionPreferences.DefaultSelfName;
     internal bool CanRunOnCurrentPower => !StopOnBattery || CompanionNative.OnAC;
     private DateTime nextModelCheck;
     private bool modelAvailable;
@@ -389,7 +390,7 @@ internal sealed class CompanionBrain : IDisposable
         {
             using var template = await local.PostAsJsonAsync($"http://127.0.0.1:{port}/apply-template", new
             {
-                messages = new[] { new ChatMessage("system", prefix + CompanionDialogue.ReactionHint()), new ChatMessage("user", "") },
+                messages = new[] { new ChatMessage("system", CompanionPreferences.Named(prefix + CompanionDialogue.ReactionHint(), SelfName)), new ChatMessage("user", "") },
                 chat_template_kwargs = new { enable_thinking = false }
             }, prefillToken);
             template.EnsureSuccessStatusCode();
@@ -467,6 +468,7 @@ internal sealed class CompanionBrain : IDisposable
     private async Task<string> CompleteRequest(string persona, string request, double temperature, CancellationToken token, CompanionWindowImage? image = null, Action<string>? onPartial = null)
     {
         var messages = BuildMessages(persona, request, image);
+        messages[0] = messages[0] with { content = CompanionPreferences.Named((string)messages[0].content, SelfName) };
         LastTimings = null;
         var payload = new
         {

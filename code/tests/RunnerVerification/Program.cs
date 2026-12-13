@@ -227,7 +227,11 @@ internal static class Program
             Check(CompanionBrain.BuildMessages(CompanionBrain.Persona, request, new CompanionWindowImage("data:image/jpeg;base64,AA==", 1, 1))[1].content is object[] { Length: 2 },
                 "vision content keeps image and screen text in the user role");
             Check(CompanionBrain.Persona.Contains("当前活动") && CompanionBrain.Persona.Contains("桌面、新标签页、主页"), "Persona matches current content and entry-screen behavior");
-            using (var briefBrain = new CompanionBrain(Process.Start, TimeSpan.FromSeconds(60), newsRoll: () => 1))
+            Check(CompanionPreferences.NormalizeSelfName("  鲸鲸\n ") == "鲸鲸" && CompanionPreferences.NormalizeSelfName(" ") == CompanionPreferences.DefaultSelfName
+                && CompanionPreferences.NormalizeSelfName("一二三四五六七八九") == "一二三四五六七八", "self-name is trimmed, defaulted and capped");
+            foreach (var prompt in new[] { CompanionBrain.Persona, CompanionBrain.OcrPersona, CompanionBrain.WeatherPersona, CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona) })
+                Check(!CompanionPreferences.Named(prompt, "鲸鲸").Contains("鱼鱼") && CompanionPreferences.Named(prompt, "鲸鲸").Contains("鲸鲸"), "local prompt fully renamed by self-name");
+            using (var briefBrain =new CompanionBrain(Process.Start, TimeSpan.FromSeconds(60), newsRoll: () => 1))
             {
                 var briefs = new HashSet<string>();
                 for (int i = 0; i < 60; i++) briefs.Add((await briefBrain.AgentSpeechBrief(false, false, CancellationToken.None)).Text);

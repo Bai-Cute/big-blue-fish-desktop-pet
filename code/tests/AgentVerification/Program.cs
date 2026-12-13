@@ -261,6 +261,12 @@ try
     Check(File.ReadAllText(lastPrompt).Contains("自称鲸鲸"), "per-turn card carries the persona when the system prompt is refused");
     foreach (var flag in new[] { "fixture-system-prompt", "fixture-reject-system-prompt", "fixture-system-prompt-rejected" }) File.Delete(Path.Combine(promptWorkspace, flag));
     host.Reconnect(); await Until(() => host.Connected && !host.SystemPromptActive && host.SupportsImages && !host.Busy, "Agent without systemPrompt capability restored");
+    AtomicText.Write(host.Skills.SharedPersonaPath, "你自称“鱼鱼”，看到报错会说：鱼鱼抱抱主人。"); host.SelfName = "鲸鲸";
+    Check(host.SendUser("self name check"), "user message accepted after self-name change");
+    await Until(() => said.Count == systemBefore + 4 && !host.Busy, "self-name turn completes");
+    string namedCard = File.ReadAllText(lastPrompt); namedCard = namedCard[namedCard.IndexOf("【当前人设卡", StringComparison.Ordinal)..];
+    Check(namedCard.Contains("你的自称是“鲸鲸”") && namedCard.Contains("鲸鲸抱抱主人") && !namedCard.Contains("鱼鱼"), "self-name setting replaces 鱼鱼 throughout the persona card");
+    host.SelfName = "鱼鱼";
     File.WriteAllText(Path.Combine(host.Workspaces.Current, "fixture-reject-images"), "");
     host.SpeechBrief = (kind, allowImages, _) => Task.FromResult(allowImages
         ? new AgentSpeechBrief("host visual brief", new("image/png", samplePng), "image")
