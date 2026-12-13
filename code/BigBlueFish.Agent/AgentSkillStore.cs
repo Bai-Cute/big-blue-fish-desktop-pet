@@ -7,13 +7,18 @@ public sealed class AgentSkillStore
 {
     public string Workspace { get; }
     public string DirectoryPath { get; }
+    /// <summary>The one persona card every harness and workspace uses; PersonaPath is each harness's mirror of it.</summary>
+    public string SharedPersonaPath { get; }
     public string PersonaPath => Path.Combine(DirectoryPath, "persona.md");
     public string SkillPath => Path.Combine(DirectoryPath, "SKILL.md");
     public AgentSkillStore(string root, HarnessDefinition harness, string? workspace = null)
     {
+        SharedPersonaPath = Path.Combine(Path.GetFullPath(root), "persona.md");
         Workspace = Path.GetFullPath(workspace ?? Path.Combine(root, "workspaces", harness.Id));
-        DirectoryPath = Path.Combine(Workspace, harness.SkillDirectory.Replace('/', Path.DirectorySeparatorChar), "big-blue-fish");
+        DirectoryPath = MirrorDirectory(harness.SkillDirectory);
     }
+    private string MirrorDirectory(string skillDirectory) => Path.Combine(Workspace, skillDirectory.Replace('/', Path.DirectorySeparatorChar), "big-blue-fish");
+    public string Persona() => File.ReadAllText(SharedPersonaPath);
     public void Install()
     {
         Directory.CreateDirectory(DirectoryPath);
@@ -26,11 +31,29 @@ public sealed class AgentSkillStore
         {
             string content = Resource("SKILL.md");
             if (!File.Exists(SkillPath) || File.ReadAllText(SkillPath) != content) AtomicText.Write(SkillPath, content);
-            AtomicText.Write(receipt, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(SkillPath))));
+            string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(SkillPath)));
+            if (!File.Exists(receipt) || File.ReadAllText(receipt) != hash) AtomicText.Write(receipt, hash);
         }
-        if (!File.Exists(PersonaPath)) AtomicText.Write(PersonaPath, Resource("persona.md"));
+        SyncPersona();
     }
-    public string Guide() => File.ReadAllText(SkillPath) + "\n\n" + File.ReadAllText(PersonaPath);
+    private void SyncPersona()
+    {
+        string fallback = Resource("persona.md");
+        if (!File.Exists(SharedPersonaPath))
+        {
+            // Adopt the card edited before personas were shared: an edited copy beats a default one, then the newest.
+            string? legacy = HarnessCatalog.All.Select(h => Path.Combine(MirrorDirectory(h.SkillDirectory), "persona.md")).Distinct().Where(File.Exists)
+                .OrderBy(p => File.ReadAllText(p) == fallback).ThenByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            AtomicText.Write(SharedPersonaPath, legacy == null ? fallback : File.ReadAllText(legacy));
+        }
+        string shared = File.ReadAllText(SharedPersonaPath);
+        string? local = File.Exists(PersonaPath) ? File.ReadAllText(PersonaPath) : null;
+        if (local == shared) return;
+        // The Agent may edit its own mirror when asked to; the newer edit becomes the shared card.
+        if (local != null && File.GetLastWriteTimeUtc(PersonaPath) > File.GetLastWriteTimeUtc(SharedPersonaPath)) AtomicText.Write(SharedPersonaPath, local);
+        else AtomicText.Write(PersonaPath, shared);
+    }
+    public string Guide() => File.ReadAllText(SkillPath) + "\n\n" + Persona();
     private static string Resource(string name)
     {
         using var stream = typeof(AgentSkillStore).Assembly.GetManifestResourceStream("BigBlueFish.Agent.Skills." + name)!;

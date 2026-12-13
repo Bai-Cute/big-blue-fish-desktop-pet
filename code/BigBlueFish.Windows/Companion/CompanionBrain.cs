@@ -565,16 +565,20 @@ internal sealed class CompanionBrain : IDisposable
 
     internal sealed record AgentBriefMaterial(string Text, bool ObserveScreen, string ScreenContext = "", string ReactionHint = "");
     private static string AgentBrief(string persona, string request = "") => "【鱼鱼说话要求】\n" + persona + "\n【说话要求结束】" + (request.Length > 0 ? "\n" + request : "");
+    // No built-in self-name here: the local persona's "自称鱼鱼" used to override a user-edited persona.md.
+    internal static readonly string AgentPersona = CompanionDialogue.AgentVoice + SceneGuidance + CompanionDialogue.ScreenReadingGuidance.Replace("鱼鱼", "你");
+    internal static string AgentSpeechInstructions(bool ocrMode) => AgentPersona + (ocrMode ? CompanionDialogue.OcrObserverGuidance : "")
+        + "\n本次只说最想说的那一小句，一个自然的小反应就好。\n";
     internal static string CompleteAgentScreenBrief(AgentBriefMaterial material, string? screenObservation, bool ocrMode)
     {
         if (!material.ObserveScreen || string.IsNullOrWhiteSpace(screenObservation)) return material.Text;
-        return AgentBrief(FixedSpeechInstructions(ocrMode ? OcrPersona : Persona) + material.ReactionHint,
+        return AgentBrief(AgentSpeechInstructions(ocrMode) + material.ReactionHint,
             SpeechRequest(material.ScreenContext + "\n" + screenObservation));
     }
     internal async Task<AgentBriefMaterial> AgentSpeechBrief(bool weatherRequest, bool usePublic, CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        if (weatherRequest) { DiagnosticLog.Write(DiagnosticEvent.AgentMaterials, kind: "weather"); return new(AgentBrief(WeatherPersona), false); } // Event payload carries the weather data.
+        if (weatherRequest) { DiagnosticLog.Write(DiagnosticEvent.AgentMaterials, kind: "weather"); return new(AgentBrief(CompanionDialogue.AgentWeatherPersona), false); } // Event payload carries the weather data.
         var news = usePublic && CompanionNews.ShouldSelect(newsRoll()) ? await NewsItem(token) : null;
         token.ThrowIfCancellationRequested();
         if (news != null) { DiagnosticLog.Write(DiagnosticEvent.AgentMaterials, kind: "news"); lastNewsTitle = news.Title; return new(AgentBrief(NewsPersona, NewsRequest(news.Context)), false); }
@@ -582,7 +586,7 @@ internal sealed class CompanionBrain : IDisposable
         if (usePublic && Random.Shared.NextDouble() < .15) context += "\n" + WeatherContext();
         string hint = CompanionDialogue.ReactionHint();
         DiagnosticLog.Write(DiagnosticEvent.AgentMaterials, kind: "persona");
-        return new(AgentBrief(FixedSpeechInstructions(Persona) + hint, SpeechRequest(context)), true, context, hint);
+        return new(AgentBrief(AgentSpeechInstructions(false) + hint, SpeechRequest(context)), true, context, hint);
     }
 
     internal async Task<string> Generate(bool usePublic, bool useForeground, IntPtr foregroundHandle = default, Action<string>? onPartial = null)

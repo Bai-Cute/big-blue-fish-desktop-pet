@@ -232,10 +232,13 @@ internal static class Program
                 var briefs = new HashSet<string>();
                 for (int i = 0; i < 60; i++) briefs.Add((await briefBrain.AgentSpeechBrief(false, false, CancellationToken.None)).Text);
                 var brief = briefs.First();
-                Check(brief.Contains(CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona))
-                    && brief.Contains("屏幕资料结束") && !brief.Contains(CompanionDialogue.OcrObserverGuidance), "Agent brief carries the local fixed persona and screen material");
+                Check(brief.Contains(CompanionBrain.AgentSpeechInstructions(false))
+                    && brief.Contains("屏幕资料结束") && !brief.Contains(CompanionDialogue.OcrObserverGuidance), "Agent brief carries scene guidance and screen material");
+                Check(!brief.Contains("鱼鱼最想说") && !brief.Contains(CompanionDialogue.Tone) && !brief.Contains("自称鱼鱼") && brief.Contains("persona.md 为准"),
+                    "Agent brief leaves identity and self-reference to persona.md");
                 Check(briefs.Count >= 2 && briefs.All(b => b.Contains("这一回可以")), "Agent brief rolls the same random reaction hint per event");
-                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text.Contains(CompanionBrain.WeatherPersona), "Agent weather brief uses the weather persona");
+                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text is var weatherBrief && weatherBrief.Contains(CompanionDialogue.AgentWeatherPersona) && !weatherBrief.Contains("鱼鱼的口吻"),
+                    "Agent weather brief uses weather guidance without the built-in self-name");
             }
             Console.WriteLine($"RESULT {checks} runner/prompt checks passed ({CompanionBrain.InputMode}); child responses are fault fixtures, not real model evaluation");
             return 0;

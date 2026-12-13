@@ -26,6 +26,9 @@ public sealed class AcpConnection : IAsyncDisposable
     public JsonElement Capabilities { get; private set; }
     public bool SupportsImages => Capabilities.TryGetProperty("promptCapabilities", out var prompt)
         && prompt.TryGetProperty("image", out var image) && image.ValueKind == JsonValueKind.True;
+    /// <summary>ACP sessionCapabilities.systemPrompt: an object (even {}) means session/new, load and resume accept systemPrompt in append mode.</summary>
+    public bool SupportsSystemPrompt => Capabilities.TryGetProperty("sessionCapabilities", out var session)
+        && session.ValueKind == JsonValueKind.Object && session.TryGetProperty("systemPrompt", out var prompt) && prompt.ValueKind == JsonValueKind.Object;
     public AgentAuthenticationMethod[] AuthenticationMethods { get; private set; } = [];
     public string AgentName { get; private set; } = "Agent";
     public string AgentVersion { get; private set; } = "";

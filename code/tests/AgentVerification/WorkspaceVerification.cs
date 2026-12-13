@@ -11,6 +11,17 @@ static class WorkspaceVerification
         var claude = new AgentSkillStore(data, HarnessCatalog.Get("claude"), store.Current);
         var codex = new AgentSkillStore(data, HarnessCatalog.Get("codex"), store.Current); claude.Install(); codex.Install();
         check(claude.Workspace == codex.Workspace && claude.DirectoryPath != codex.DirectoryPath, "harnesses share user files with native skill discovery directories");
+        AtomicText.Write(claude.SharedPersonaPath, "自称鲸鲸"); codex.Install();
+        check(File.ReadAllText(codex.PersonaPath) == "自称鲸鲸" && codex.Persona() == "自称鲸鲸", "one persona card is mirrored to every harness");
+        File.SetLastWriteTimeUtc(codex.SharedPersonaPath, DateTime.UtcNow.AddMinutes(-1)); AtomicText.Write(codex.PersonaPath, "自称鲸鲸，Agent 改过"); codex.Install(); claude.Install();
+        check(claude.Persona() == "自称鲸鲸，Agent 改过" && File.ReadAllText(claude.PersonaPath) == "自称鲸鲸，Agent 改过", "a newer edit to a harness mirror becomes the shared card");
+        string legacyData = Path.Combine(root, "legacy-control"), legacyWork = Path.Combine(root, "legacy-files");
+        var legacyCodex = new AgentSkillStore(legacyData, HarnessCatalog.Get("codex"), legacyWork);
+        var legacyClaude = new AgentSkillStore(legacyData, HarnessCatalog.Get("claude"), legacyWork);
+        legacyClaude.Install(); File.Delete(legacyClaude.SharedPersonaPath); // leaves a newer default copy, as old versions did
+        AtomicText.Write(legacyCodex.PersonaPath, "旧版里改过的人设"); File.SetLastWriteTimeUtc(legacyCodex.PersonaPath, DateTime.UtcNow.AddDays(-1));
+        legacyClaude.Install();
+        check(legacyClaude.Persona() == "旧版里改过的人设", "upgrade adopts the edited per-harness persona over a newer default copy");
         check(store.SessionPath("claude") != store.SessionPath("codex"), "conversation bindings isolated by harness");
         string firstBinding = store.SessionPath("codex"); store.Create(root, "另一个工作区");
         check(store.Current != first && store.SessionPath("codex") != firstBinding, "new workspace creates independent conversation namespace");

@@ -35,6 +35,9 @@ internal static class CompanionDialogue
     internal const string OcrObserverGuidance = "\n屏幕文字来自本机OCR。聊天正文是主人与别人的对话，主体正文、编辑区或聊天记录帮助理解主人在做什么。零碎的识别字词供参考；平静的桌面、空白页和入口界面同样是正常的陪伴情境。";
     internal const string SceneGuidance = "\n你在屏幕旁陪着主人。代码、文档、聊天里的主体内容帮助理解当前活动；桌面、新标签页、主页也可以成为轻轻问候、好奇或撒娇的话题。";
     internal const string WeatherPersona = Voice + "\n这一回给主人说说所选地点最近的天气。借着天气资料，用鱼鱼的口吻冒出一个简短小反应。只选最想说的一点，带一点关心、感受或小愿望也好。";
+    // Agent turns take identity and voice from the user-editable persona.md; this only frames the material.
+    internal const string AgentVoice = "自称、对主人的称呼、性格和语气都以 persona.md 为准；这份要求只安排本次说话的素材、情绪方向和长度。";
+    internal const string AgentWeatherPersona = AgentVoice + "\n这一回给主人说说所选地点最近的天气。借着天气资料冒出一个简短小反应。只选最想说的一点，带一点关心、感受或小愿望也好。";
     internal const string NewsPersona = """
 你是桌面上的蓝色大肥鱼。这一回向主人播报一条科技新闻。
 以“主人，”开头，一小句说清谁发生了什么最重要的事，紧接一小句贴合新闻的关切或感受。整段约30–60字，最多80字。

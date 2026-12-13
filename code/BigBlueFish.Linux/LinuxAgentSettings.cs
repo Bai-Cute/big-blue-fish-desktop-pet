@@ -45,10 +45,10 @@ internal sealed partial class LinuxPetWindow
         extra.Children.Add(ActionButton("编辑人设", () => {
             if (agent == null) return;
             var skills = agent.Skills; skills.Install();
-            var editor = new TextBox { Text = File.ReadAllText(skills.PersonaPath), AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Height = 320 };
-            var content = new StackPanel { Spacing = 15 }; content.Children.Add(Paragraph("保存后在下一轮消息中应用，可修改或清空。")); content.Children.Add(editor);
+            var editor = new TextBox { Text = skills.Persona(), AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Height = 320 };
+            var content = new StackPanel { Spacing = 15 }; content.Children.Add(Paragraph("所有 Agent 与工作区共用这一份人设卡；保存后在下一轮消息中应用，可修改或清空。")); content.Children.Add(editor);
             var window = Dialog("鱼鱼人设", content, 700, 560);
-            content.Children.Add(ActionButton("保存", () => { AtomicText.Write(skills.PersonaPath, editor.Text ?? ""); window.Close(); })); window.Show(settings!);
+            content.Children.Add(ActionButton("保存", () => { AtomicText.Write(skills.SharedPersonaPath, editor.Text ?? ""); skills.Install(); window.Close(); })); window.Show(settings!);
         }));
         var details = Paragraph(""); extra.Children.Add(new Expander { Header = "连接详情", Content = details });
         void Refresh()

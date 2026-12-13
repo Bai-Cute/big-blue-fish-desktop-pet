@@ -57,7 +57,7 @@ internal sealed partial class LinuxPetWindow
             if (agent == null) return; var current = agent; string expected = current.Workspaces.Current;
             await Run(async () => {
                 current.Workspaces.ValidateClear(expected);
-                if (await Confirm("清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始鱼鱼对话，并重新准备默认操作技能与人设。", "清空")) await current.ClearWorkspace(expected);
+                if (await Confirm("清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始鱼鱼对话，并重新准备默认操作技能；人设卡保留。", "清空")) await current.ClearWorkspace(expected);
             });
         }));
         return () => { path.Text = agent?.Workspaces.Current ?? "连接后准备默认工作区。"; buttons.IsEnabled = agent != null && !operating && !agent.ChangingWorkspace; };

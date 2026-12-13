@@ -65,7 +65,7 @@ public partial class MainWindow
             var coordinator = agent; string expected = coordinator.Workspaces.Current;
             await Run(async () => {
                 coordinator.Workspaces.ValidateClear(expected);
-                if (await ConfirmMcp(owner, "清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始鱼鱼对话，并重新准备默认操作技能与人设。", accept: "清空"))
+                if (await ConfirmMcp(owner, "清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始鱼鱼对话，并重新准备默认操作技能；人设卡保留。", accept: "清空"))
                     await coordinator.ClearWorkspace(expected);
             });
         }));

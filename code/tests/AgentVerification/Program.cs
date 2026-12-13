@@ -224,7 +224,8 @@ try
         var prompt = visual.RootElement.GetProperty("prompt");
         Check(prompt.GetArrayLength() == 2 && prompt[1].GetProperty("type").GetString() == "image"
             && prompt[1].GetProperty("data").GetString() == samplePng && prompt[1].GetProperty("mimeType").GetString() == "image/png", "ACP receives the actual image content block without OCR substitution");
-        Check(prompt[0].GetProperty("text").GetString()!.Contains("本轮要求可以调整"), "normal host instructions explain per-turn tone changes separately from observed material");
+        Check(prompt[0].GetProperty("text").GetString()!.Contains("本轮要求可以安排"), "normal host instructions explain per-turn tone changes separately from observed material");
+        Check(prompt[0].GetProperty("text").GetString()!.Contains("【当前人设卡 persona.md】"), "every event carries the shared persona card");
     }
     File.WriteAllText(Path.Combine(host.Workspaces.Current, "fixture-no-images"), ""); host.Reconnect();
     await Until(() => host.Connected && !host.SupportsImages && !host.Busy, "reconnect observes missing image capability");
@@ -243,6 +244,23 @@ try
     await Until(() => said.Count == fallbackBefore + 2 && !host.Busy, "wakeup with forced image brief strips unsupported image and delivers event");
     File.Delete(Path.Combine(host.Workspaces.Current, "fixture-no-images")); host.Reconnect();
     await Until(() => host.Connected && host.SupportsImages && !host.Busy, "image capability restored");
+    string promptWorkspace = host.Workspaces.Current, lastPrompt = Path.Combine(promptWorkspace, "fixture-last-prompt.txt");
+    File.WriteAllText(Path.Combine(promptWorkspace, "fixture-system-prompt"), ""); host.Reconnect();
+    await Until(() => host.Connected && host.SystemPromptActive && !host.Busy, "Agent advertising ACP systemPrompt receives the persona at session open");
+    Check(File.ReadAllText(Path.Combine(promptWorkspace, "fixture-system-prompt.txt")).Contains("【当前人设卡 persona.md】"), "persona card sent as append-mode ACP system prompt");
+    int systemBefore = said.Count; Check(host.SendUser("system prompt check"), "user message accepted with system prompt persona");
+    await Until(() => said.Count == systemBefore + 1 && !host.Busy, "system prompt session completes a turn");
+    Check(!File.ReadAllText(lastPrompt).Contains("【当前人设卡"), "per-turn card skipped while the system prompt carries the same persona");
+    AtomicText.Write(host.Skills.SharedPersonaPath, "自称鲸鲸"); Check(host.SendUser("edited persona check"), "user message accepted after persona edit");
+    await Until(() => said.Count == systemBefore + 2 && !host.Busy, "edited persona turn completes");
+    Check(File.ReadAllText(lastPrompt).Contains("【当前人设卡") && File.ReadAllText(lastPrompt).Contains("自称鲸鲸"), "mid-session persona edit falls back to the per-turn card");
+    File.WriteAllText(Path.Combine(promptWorkspace, "fixture-reject-system-prompt"), ""); host.Reconnect();
+    await Until(() => File.Exists(Path.Combine(promptWorkspace, "fixture-system-prompt-rejected")) && host.Connected && !host.Busy, "refused system prompt still opens the session");
+    Check(!host.SystemPromptActive && host.SendUser("refused prompt check"), "refused system prompt leaves per-turn fallback active");
+    await Until(() => said.Count == systemBefore + 3 && !host.Busy, "refused system prompt session completes a turn");
+    Check(File.ReadAllText(lastPrompt).Contains("自称鲸鲸"), "per-turn card carries the persona when the system prompt is refused");
+    foreach (var flag in new[] { "fixture-system-prompt", "fixture-reject-system-prompt", "fixture-system-prompt-rejected" }) File.Delete(Path.Combine(promptWorkspace, flag));
+    host.Reconnect(); await Until(() => host.Connected && !host.SystemPromptActive && host.SupportsImages && !host.Busy, "Agent without systemPrompt capability restored");
     File.WriteAllText(Path.Combine(host.Workspaces.Current, "fixture-reject-images"), "");
     host.SpeechBrief = (kind, allowImages, _) => Task.FromResult(allowImages
         ? new AgentSpeechBrief("host visual brief", new("image/png", samplePng), "image")
@@ -484,6 +502,14 @@ static class Fixture
         await mcpWriter.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\"}}"); await mcpReader.ReadLineAsync();
         await mcpWriter.WriteLineAsync("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}");
     }
+    // Records an ACP systemPrompt, or refuses it with -32602 as an Agent over its prompt limit would.
+    static async Task<bool> RefuseSystemPrompt(JsonElement id, JsonElement p)
+    {
+        if (!p.TryGetProperty("systemPrompt", out var prompt)) return false;
+        if (prompt.GetProperty("mode").GetString() != "append") throw new Exception("host must only use the advertised append mode");
+        if (File.Exists("fixture-reject-system-prompt")) { File.WriteAllText("fixture-system-prompt-rejected", ""); await Send(new { jsonrpc = "2.0", id, error = new { code = -32602, message = "System prompt too long" } }); return true; }
+        File.WriteAllText("fixture-system-prompt.txt", prompt.GetProperty("content")[0].GetProperty("text").GetString()); return false;
+    }
     public static async Task Run()
     {
         File.WriteAllText("fixture-pid", Environment.ProcessId.ToString());
@@ -496,7 +522,7 @@ static class Fixture
             var p = msg.TryGetProperty("params", out var parameters) ? parameters : default;
             switch (method.GetString())
             {
-                case "initialize": await Send(new { jsonrpc = "2.0", id, result = new { protocolVersion = 1, agentCapabilities = new { loadSession = true, promptCapabilities = new { image = !File.Exists("fixture-no-images") } }, agentInfo = new { name = "Fixture", version = "1" }, authMethods = File.Exists("fixture-terminal-method") ? new object[] { new { id = "terminal-login", name = "Terminal", type = "terminal", args = new[] { "--fixture-login" }, env = new Dictionary<string,string> { ["FISH_LOGIN_TEST"] = "terminal-test" } } } : File.Exists("fixture-auth-methods") ? new object[] { new { id = "oauth-personal", name = "Google account" }, new { id = "future-login", name = "Future", type = "future" } } : [] } }); break;
+                case "initialize": await Send(new { jsonrpc = "2.0", id, result = new { protocolVersion = 1, agentCapabilities = new { loadSession = true, promptCapabilities = new { image = !File.Exists("fixture-no-images") }, sessionCapabilities = File.Exists("fixture-system-prompt") ? (object)new { systemPrompt = new { } } : new { } }, agentInfo = new { name = "Fixture", version = "1" }, authMethods = File.Exists("fixture-terminal-method") ? new object[] { new { id = "terminal-login", name = "Terminal", type = "terminal", args = new[] { "--fixture-login" }, env = new Dictionary<string,string> { ["FISH_LOGIN_TEST"] = "terminal-test" } } } : File.Exists("fixture-auth-methods") ? new object[] { new { id = "oauth-personal", name = "Google account" }, new { id = "future-login", name = "Future", type = "future" } } : [] } }); break;
                 case "authenticate":
                     if (p.GetProperty("methodId").GetString() != "oauth-personal") throw new Exception("Unexpected authentication method");
                     authenticated = true; File.WriteAllText("fixture-authenticated", p.GetProperty("methodId").GetString());
@@ -504,11 +530,13 @@ static class Fixture
                 case "session/new":
                     if (File.Exists("fixture-terminal-method") && !File.Exists("fixture-terminal-authenticated")) { await Send(new { jsonrpc = "2.0", id, error = new { code = -32000, message = "Login required" } }); break; }
                     if (File.Exists("fixture-auth-methods") && !authenticated) { await Send(new { jsonrpc = "2.0", id, error = new { code = -32000, message = "Authentication required" } }); break; }
+                    if (await RefuseSystemPrompt(id, p)) break;
                     session = Guid.NewGuid().ToString("N"); File.WriteAllText("fixture-session.txt", session); await Attach(p); await Send(new { jsonrpc = "2.0", id, result = State(session) }); break;
                 case "session/load":
                     if (File.Exists("fixture-auth-methods") && !authenticated) { await Send(new { jsonrpc = "2.0", id, error = new { code = -32000, message = "Authentication required" } }); break; }
                     if(File.Exists("fixture-auth-error")){await Send(new{jsonrpc="2.0",id,error=new{code=-32000,message="Authentication required"}});break;}
                     if(File.Exists("fixture-missing-session")){await Send(new{jsonrpc="2.0",id,error=new{code=-32002,message="Resource not found"}});break;}
+                    if (await RefuseSystemPrompt(id, p)) break;
                     session = p.GetProperty("sessionId").GetString()!; await Attach(p);
                     await Send(new { jsonrpc = "2.0", method = "session/update", @params = new { sessionId = session, update = new { sessionUpdate = "agent_message_chunk", content = new { type = "text", text = "replayed text must stay hidden" } } } });
                     await Send(new { jsonrpc = "2.0", id, result = State(session) }); break;
