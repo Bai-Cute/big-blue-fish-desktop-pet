@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 116260,
-  "windowsStandardDownloads": 73795,
+  "totalDownloads": 117119,
+  "windowsStandardDownloads": 74279,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 28942,
-    "windowsStandardDownloads": 12964,
+    "downloads": 29034,
+    "windowsStandardDownloads": 12973,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 473338216,
     "tag": "v1.1.7",
-    "downloads": 4811,
-    "windowsStandardDownloads": 3489,
+    "downloads": 5542,
+    "windowsStandardDownloads": 3952,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
   },
   "latestWindowsStandard": {
@@ -96,7 +96,7 @@
     {
       "id": 416421435,
       "tag": "v1.0.1",
-      "downloads": 17511,
+      "downloads": 17522,
       "windowsStandardDownloads": 14580,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.0.1"
     },
@@ -110,8 +110,8 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 28942,
-      "windowsStandardDownloads": 12964,
+      "downloads": 29034,
+      "windowsStandardDownloads": 12973,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
     {
@@ -124,8 +124,8 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15119,
-      "windowsStandardDownloads": 9719,
+      "downloads": 15144,
+      "windowsStandardDownloads": 9731,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
     {
@@ -166,15 +166,15 @@
     {
       "id": 473338216,
       "tag": "v1.1.7",
-      "downloads": 4811,
-      "windowsStandardDownloads": 3489,
+      "downloads": 5542,
+      "windowsStandardDownloads": 3952,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
     }
   ],
-  "stars": 432,
+  "stars": 431,
   "license": "Apache-2.0",
-  "repositoryBytes": 1656243200,
+  "repositoryBytes": 1656245248,
   "openIssues": 1,
   "allIssues": 24,
-  "updatedAt": "2026-12-14T14:36:40+00:00"
+  "updatedAt": "2026-12-15T14:14:14+00:00"
 }
