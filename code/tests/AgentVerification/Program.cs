@@ -78,6 +78,8 @@ Check(new AcpException(JsonSerializer.SerializeToElement(new {code=-32603,messag
 var skills = new AgentSkillStore(Path.Combine(root, "skill-test"), HarnessCatalog.Get("claude")); skills.Install();
 Check(File.Exists(skills.SkillPath) && File.ReadAllText(skills.SkillPath).Contains("name: big-blue-fish"), "actual workspace skill installed");
 Check(skills.DirectoryPath.Contains(".claude"), "Claude skill uses project discovery directory");
+// The newer copy wins; on a fast runner both writes can land in the same file-time tick.
+File.SetLastWriteTimeUtc(skills.SharedPersonaPath, DateTime.UtcNow.AddMinutes(-1));
 AtomicText.Write(skills.PersonaPath, "user persona"); skills.Install();
 Check(File.ReadAllText(skills.PersonaPath) == "user persona", "user persona preserved on repeated install");
 var jobsRoot = Path.Combine(root, "jobs"); var jobs = new AgentWakeups(jobsRoot);
