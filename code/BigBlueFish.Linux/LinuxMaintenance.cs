@@ -115,7 +115,8 @@ internal sealed partial class LinuxPetWindow
             client.DefaultRequestHeaders.UserAgent.ParseAdd("BigBlueFish/" + typeof(LinuxPetWindow).Assembly.GetName().Version!.ToString(3));
             using var json = JsonDocument.Parse(await client.GetStringAsync("https://api.github.com/repos/Bai-Cute/big-blue-fish-desktop-pet/releases/latest"));
             var root = json.RootElement; string tag = root.GetProperty("tag_name").GetString() ?? "";
-            if (!Version.TryParse(tag.TrimStart('v'), out var latest) || latest <= typeof(LinuxPetWindow).Assembly.GetName().Version) { if (manual) await Confirm("检查更新", "当前已经是最新版本。", "知道了"); return; }
+            var installed = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(LinuxPetWindow).Assembly)!.InformationalVersion.Split('+')[0];
+            if (!Version.TryParse(tag.TrimStart('v'), out var latest) || !Version.TryParse(installed.Split('-')[0], out var current) || latest < current || (latest == current && !installed.Contains('-'))) { if (manual) await Confirm("检查更新", "当前已经是最新版本。", "知道了"); return; }
 #if COMPANION_MAC
             // macOS builds come from source (docs/MACOS.md); point to the release instead of installing a package.
             if (await Confirm("发现新版本", "发现蓝色大肥鱼 " + latest.ToString(3) + "，请拉取新版源码后按 docs/MACOS.md 重新构建。", "打开发布页")) OpenUrl(root.GetProperty("html_url").GetString()!);

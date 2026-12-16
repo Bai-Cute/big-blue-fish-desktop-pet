@@ -13,6 +13,8 @@ internal sealed class LinuxVideoPlayer(Image image) : IDisposable
     CancellationTokenSource? current;
     long generation;
     bool disposed,hardwareFailed;
+    internal bool ForceSoftware { get; set; }
+    internal void ResetHardwareFallback() => hardwareFailed = false;
     internal long Frames {get;private set;}
     internal double PositionSeconds {get;private set;}
     internal string Backend {get;private set;}="未运行";
@@ -37,10 +39,11 @@ internal sealed class LinuxVideoPlayer(Image image) : IDisposable
                 await serial.WaitAsync(token);
                 try
                 {
-                    CompanionMedia.Initialize();bool hardware=!hardwareFailed&&CompanionMedia.HardwareAvailable;
+                    CompanionMedia.Initialize();bool hardware=!ForceSoftware&&!hardwareFailed&&CompanionMedia.HardwareAvailable;
                     while(true)
                     {
-                        try{await Decode(path,hardware,width,id,token,mirror,completed,startSeconds,endSeconds,rate);break;}
+                        try{DiagnosticLog.Write(DiagnosticEvent.VideoDecoder, state: hardware ? "video_gpu" : "video_cpu");
+                            await Decode(path,hardware,width,id,token,mirror,completed,startSeconds,endSeconds,rate);break;}
                         catch(Exception e)when(hardware&&!token.IsCancellationRequested)
                         {hardwareFailed=true;hardware=false;DiagnosticLog.Write(DiagnosticEvent.AnimationFailed, state: "hardware_fallback", error: e);}
                     }

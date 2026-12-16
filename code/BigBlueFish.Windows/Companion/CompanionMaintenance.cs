@@ -36,7 +36,7 @@ public partial class MainWindow
         checkingUpdates = true; updateStatus = "正在检查更新…";
         try
         {
-            var version = typeof(MainWindow).Assembly.GetName().Version!.ToString(3);
+            var version = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(MainWindow).Assembly)!.InformationalVersion.Split('+')[0];
             availableUpdate = await UpdateService.Check(version);
             if (companionClosed || exitAnimation) return;
             updateStatus = availableUpdate == null ? "当前已是最新版本" : "发现新版本 " + availableUpdate.Version;

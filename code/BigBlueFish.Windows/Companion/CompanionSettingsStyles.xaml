@@ -20,6 +20,27 @@
             </ControlTemplate></Setter.Value>
         </Setter>
     </Style>
+    <Style x:Key="OutfitChoice" TargetType="RadioButton">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <Grid Width="16" Height="16" Margin="0,0,8,0">
+                            <Ellipse x:Name="Ring" Stroke="#91A1BC" StrokeThickness="1.5"/>
+                            <Ellipse x:Name="Dot" Margin="4" Fill="#356BDE" Visibility="Hidden"/>
+                        </Grid>
+                        <ContentPresenter VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Dot" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="Ring" Property="Stroke" Value="#356BDE"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
     <Style TargetType="CheckBox">
         <Setter Property="Foreground" Value="#31405E"/>
         <Setter Property="Cursor" Value="Hand"/>

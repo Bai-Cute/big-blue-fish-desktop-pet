@@ -70,11 +70,11 @@ public partial class MainWindow
 #if COMPANION_SAFE
         version += " · 无MCP版";
 #endif
-        sidebar.Children.Add(new TextBlock { Text = version + " · 陪伴设置", Foreground = Brushes.SlateGray, Margin = new Thickness(5, 0, 0, 28) });
+        sidebar.Children.Add(new TextBlock { Text = version, TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, Margin = new Thickness(5, 0, 0, 28) });
 #if COMPANION_SAFE
-        var titles = new[] { "陪伴与外观", "说话与天气", "模型与供电", "日志控制台" };
+        var titles = new[] { "陪伴与外观", "说话与天气", "模型与供电", "兼容与排障", "日志控制台" };
 #else
-        var titles = new[] { "陪伴与外观", "说话与天气", "模型与供电", "连接 Agent", "日志控制台" };
+        var titles = new[] { "陪伴与外观", "说话与天气", "模型与供电", "连接 Agent", "兼容与排障", "日志控制台" };
 #endif
         var pages = new StackPanel[titles.Length];
         var views = new ScrollViewer[titles.Length];
@@ -136,14 +136,61 @@ public partial class MainWindow
             preferences.StopModelOnBattery = v;
             ApplyCompanionPowerPolicy();
         });
-        Toggle("使用显卡加速（关闭则使用 CPU）", preferences.GpuEnabled, v =>
+        p = pages[^2];
+        Toggle("使用显卡加速", preferences.GpuEnabled, v =>
         {
             preferences.GpuEnabled = v;
             InvalidateSpeechRequests(true);
             brain.UseGpu = v;
             nextWarmup = DateTime.MinValue;
         });
+        void Hint(string text) => p.Children.Add(new TextBlock { Text = text, Foreground = Brushes.SlateGray,
+            TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 14), FontSize = 13 });
+        Hint("使用显卡运行内置大模型，关闭后使用 CPU。");
+        void RestartVideo()
+        {
+            if (!companionReady || exitAnimation || companionClosed) return;
+            CancelMovement();
+            PlayAnimation(animationPolicy.Find("待机呼吸休闲"), PuppetActive ? "PuppetIdle" : "Idle");
+        }
+        Toggle("使用软件解码视频", preferences.SoftwareVideo, value =>
+        {
+            preferences.SoftwareVideo = value;
+            videoPlayer?.ResetHardwareFallback();
+            RestartVideo();
+        });
+        Hint("如果桌宠出现灰框、花屏等画面异常，可以尝试开启。开启后使用 CPU 播放较低分辨率和帧率的动画。");
         p = pages[0];
+        var choices = new Grid();
+        choices.ColumnDefinitions.Add(new ColumnDefinition());
+        choices.ColumnDefinitions.Add(new ColumnDefinition());
+        p.Children.Add(choices);
+        foreach (bool winter in new[] { false, true })
+        {
+            var radio = new RadioButton { Style = (Style)w.FindResource("OutfitChoice"), Content = winter ? "冬装" : "常服", GroupName = "Outfit",
+                IsChecked = preferences.WinterOutfit == winter, Foreground = Brushes.MidnightBlue, Margin = new Thickness(4) };
+            var panel = new StackPanel();
+            panel.Children.Add(radio);
+            var path = System.IO.Path.Combine(AppContext.BaseDirectory, "assets/fish", winter ? "winter.png" : "regular.png");
+            var icon = new System.Windows.Media.Imaging.BitmapImage(new Uri(path));
+            panel.Children.Add(new Image { Source = icon, Height = 156, Stretch = Stretch.Uniform });
+            var card = new Border { Child = panel, Background = Brushes.White, CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(10), Margin = new Thickness(4, 0, 4, 12), BorderThickness = new Thickness(2) };
+            void Paint() => card.BorderBrush = radio.IsChecked == true ? Brushes.RoyalBlue : Brushes.LightGray;
+            Paint();
+            radio.Unchecked += (_, _) => Paint();
+            radio.Checked += (_, _) =>
+            {
+                Paint();
+                if (radio.IsChecked != true || preferences.WinterOutfit == winter) return;
+                preferences.WinterOutfit = winter;
+                SaveCompanion();
+                RestartVideo();
+            };
+            card.MouseLeftButtonUp += (_, _) => radio.IsChecked = true;
+            Grid.SetColumn(card, winter ? 1 : 0);
+            choices.Children.Add(card);
+        }
         Toggle("全屏时自动隐藏桌宠", preferences.HideOnFullscreen, v =>
         {
             preferences.HideOnFullscreen = v;

@@ -6,6 +6,19 @@ using System.Text.Json.Serialization;
 namespace BigBlueFish.Windows;
 internal sealed class CompanionPreferences
 {
+#if !COMPANION_MAC
+    public bool WinterOutfit { get; set; }
+    public bool SoftwareVideo { get; set; }
+
+    internal string AnimationFile(string file)
+    {
+        if (!WinterOutfit) return file;
+        // Preview only. Keep the requested action ID and scheduling semantics.
+        if (file is "整体换装试色.webm" or "点击回应-挠痒咯咯笑.webm" or "原地重力下蹲压缩.webm" or "悠闲哼歌.webm")
+            file = "待机呼吸休闲.webm";
+        return Path.Combine("winter", file);
+    }
+#endif
     public bool ModelEnabled { get; set; } = true;
     public bool GpuEnabled { get; set; } = true;
     public bool PublicInfo { get; set; } = true;

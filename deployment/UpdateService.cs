@@ -25,7 +25,7 @@ internal static class UpdateService
         var release = json.RootElement;
         if (release.GetProperty("draft").GetBoolean() || release.GetProperty("prerelease").GetBoolean()) return null;
         string version = release.GetProperty("tag_name").GetString()!.TrimStart('v');
-        if (!System.Version.TryParse(version, out var next) || !System.Version.TryParse(currentVersion.Split('+')[0].Split('-')[0], out var current) || next <= current) return null;
+        if (!System.Version.TryParse(version, out var next) || !System.Version.TryParse(currentVersion.Split('+')[0].Split('-')[0], out var current) || next < current || (next == current && !currentVersion.Split('+')[0].Contains('-'))) return null;
 #if COMPANION_SAFE
         string name = $"BigBlueFish-v{version}-Safe-OCR-Setup.exe";
 #else

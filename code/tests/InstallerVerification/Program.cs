@@ -175,8 +175,11 @@ internal static class Checks
                 Check(!names.Contains(obsolete), "payload excludes unused upstream component " + obsolete);
             foreach (var required in new[] { "runtime/msvcp140.dll", "runtime/vcruntime140.dll", "runtime/vcruntime140_1.dll", "runtime/visual-cpp-runtime.json", "licenses/Microsoft-Visual-Cpp-Runtime.txt" })
                 Check(names.Contains(required), "payload includes native runtime dependency " + required);
-            Check(names.Count(n=>n.StartsWith("assets/fish/")&&!n.StartsWith("assets/fish/compat/")&&n.EndsWith(".webm"))==106,"payload includes 106 enhanced animations");
+            Check(names.Count(n=>n.StartsWith("assets/fish/")&&n.Count(c => c == '/') == 2&&n.EndsWith(".webm"))==106,"payload includes 106 enhanced animations");
             Check(names.Count(n=>n.StartsWith("assets/fish/compat/")&&n.EndsWith(".webm"))==106,"payload includes 106 compatibility animations");
+            Check(names.Contains("assets/fish/regular.png") && names.Contains("assets/fish/winter.png"), "outfit portraits");
+            var winter = names.Where(n => n.StartsWith("assets/fish/winter/") && n.Count(c => c == '/') == 3 && n.EndsWith(".webm")).ToArray();
+            Check(winter.Length == 102 && winter.All(n => names.Contains(n.Replace("/winter/", "/winter/compat/"))), "102 paired winter animations");
             Check(!names.Any(n=>n.EndsWith(".mask")),"payload omits obsolete binary region masks");
             Check(!names.Any(n => n.StartsWith("assets/pet/")), "old PNG animation pack is absent");
             Check(names.Contains("WinRT.Runtime.dll") == !InstallerForm.RequiresVision, "OCR projections match input mode");

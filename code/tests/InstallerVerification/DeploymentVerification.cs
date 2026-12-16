@@ -68,6 +68,8 @@ internal static partial class DeploymentVerification
         using var updates = new HttpClient(new Transport(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(release) }));
         Check((await UpdateService.Check("0.5.0", client: updates))?.Sha256 == hash, "public release metadata selects matching OCR installer and SHA256");
         Check(await UpdateService.Check("0.5.1", client: updates) == null && await UpdateService.Check("0.5.2", client: updates) == null, "update check never offers equal version or downgrade");
+        Check((await UpdateService.Check("0.5.1-preview.1", client: updates))?.Version == "0.5.1", "preview upgrades to same-number stable release");
+        Check(await UpdateService.Check("0.5.2-preview.1", client: updates) == null, "preview does not downgrade");
         int metadataRequests = 0;
         using var metadataOnly = new HttpClient(new Transport(r => {
             metadataRequests++;

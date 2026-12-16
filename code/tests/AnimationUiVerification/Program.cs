@@ -234,7 +234,7 @@ internal static partial class Program
         try
         {
             string sandbox=Path.GetFullPath(args[0]);Directory.CreateDirectory(sandbox);
-            var app=new VerificationApp();app.InitializeComponent();typeof(Application).GetField("_startupUri",BindingFlags.Instance|BindingFlags.NonPublic)!.SetValue(app,null);app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
+            var app=new VerificationApp();App.Args=["--test-mode"];app.ShutdownMode=ShutdownMode.OnExplicitShutdown;
             Directory.SetCurrentDirectory(sandbox);
             if(args.Contains("--menus"))
             {
@@ -249,6 +249,32 @@ internal static partial class Program
             native.GetField("TestPowerOverride",Access)!.SetValue(null,false);
             w=new MainWindow();w.Show();Wait(()=>(bool)Read(w,"companionReady"),10,"video load");
             ((DispatcherTimer)Read(w,"companionTimer")).Stop();
+            if(args.Contains("--outfits"))
+            {
+                Invoke(w,"OpenCompanionSettings");Pump(200);
+                var window=(Window)Read(w,"companionSettings");
+                var player120=Read(w,"videoPlayer");
+                var winter=Children<System.Windows.Controls.RadioButton>(window).Single(b=>b.Content?.ToString()=="冬装");
+                winter.IsChecked=true;Pump(250);
+                Render((Visual)window.Content,"outfits.png",860,690);
+                Wait(()=>Property<long>(player120,"Frames")>5 && ((string)Read(player120,"displayedFile")).Contains("winter"),10,"winter outfit decodes");
+                Children<Button>(window).Single(b=>b.Content?.ToString()=="兼容与排障").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
+                Render((Visual)window.Content,"compatibility.png",860,690);
+                var cpu=Children<System.Windows.Controls.CheckBox>(window).Single(b=>b.Content?.ToString()=="使用软件解码视频");
+                cpu.IsChecked=true;cpu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Wait(()=>Property<long>(player120,"Frames")>5 && Property<string>(player120,"Backend").StartsWith("CPU"),10,"software playback starts");
+                foreach(var action in new[]{"整体换装试色","点击回应-挠痒咯咯笑","原地重力下蹲压缩","悠闲哼歌"})
+                {
+                    Invoke(w,"PlayCompanion",action);
+                    Wait(()=>Property<long>(player120,"Frames")>2 && ((string)Read(player120,"displayedFile")).EndsWith("待机呼吸休闲.webm"),10,action);
+                }
+                Check(File.ReadAllText("preferences.json").Contains("\"WinterOutfit\": true") && File.ReadAllText("preferences.json").Contains("\"SoftwareVideo\": true"),"appearance and decoder saved");
+                cpu.IsChecked=false;cpu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                winter.IsChecked=false;
+                Children<System.Windows.Controls.RadioButton>(window).Single(b=>b.Content?.ToString()=="常服").IsChecked=true;
+                Wait(()=>Property<long>(player120,"Frames")>5 && !((string)Read(player120,"displayedFile")).Contains("winter"),10,"regular outfit restored");
+                Console.WriteLine($"Outfit checks passed: {checks}");window.Close();Field(w,"exitReady",true);w.Close();app.Shutdown();return 0;
+            }
             if(args.Contains("--capture-visibility"))
             {
                 VerifyCaptureVisibility(w);Field(w,"exitReady",true);w.Close();app.Shutdown();return 0;

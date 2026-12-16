@@ -145,7 +145,12 @@ internal sealed partial class LinuxPetWindow : Window
         if (phase == "Startup" && nextPhase != "Startup") EndWelcome();
         DiagnosticLog.Write(DiagnosticEvent.AnimationStarted, kind: nextPhase, action: rule.Id);
         currentAction = rule.Id; phase = nextPhase;
-        player.Play(Path.Combine(AppContext.BaseDirectory, "assets/fish", rule.File), mirror, Finished,
+        var file = rule.File;
+#if !COMPANION_MAC
+        file = Preferences.AnimationFile(file);
+        player.ForceSoftware = Preferences.SoftwareVideo;
+#endif
+        player.Play(Path.Combine(AppContext.BaseDirectory, "assets/fish", file), mirror, Finished,
             nextPhase == "Drag" ? 1.5 : 0, nextPhase == "Drag" ? 6 : null, rule.Pool == "Greeting" ? 1.5 : 1);
     }
     void Idle() => Play(Puppet ? policy.Find("待机呼吸休闲") : policy.Choose("Idle", Context(), random), Puppet ? "PuppetIdle" : "Idle");

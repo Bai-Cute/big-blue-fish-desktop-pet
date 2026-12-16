@@ -87,14 +87,50 @@ internal sealed partial class LinuxPetWindow
             combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) { set(combo.SelectedIndex); Save(); } }; body.Children.Add(combo); return combo;
         }
         void General() {
-            Title("桌宠与显示"); Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
+#if COMPANION_MAC
+            Title("桌宠与显示");
+#else
+            Title("陪伴与外观");
+            var choices = new Grid();
+            choices.ColumnDefinitions.Add(new ColumnDefinition());
+            choices.ColumnDefinitions.Add(new ColumnDefinition());
+            body.Children.Add(choices);
+            foreach (bool winter in new[] { false, true })
+            {
+                var radio = new RadioButton { Content = winter ? "冬装" : "常服", GroupName = "Outfit",
+                    IsChecked = Preferences.WinterOutfit == winter, Foreground = Brushes.MidnightBlue, Margin = new Thickness(4) };
+                var panel = new StackPanel();
+                panel.Children.Add(radio);
+                var path = System.IO.Path.Combine(AppContext.BaseDirectory, "assets/fish", winter ? "winter.png" : "regular.png");
+                var icon = new Avalonia.Media.Imaging.Bitmap(path);
+                panel.Children.Add(new Image { Source = icon, Height = 156, Stretch = Stretch.Uniform });
+                var card = new Border { Child = panel, Background = Brushes.White, CornerRadius = new CornerRadius(10),
+                    Padding = new Thickness(10), Margin = new Thickness(4, 0, 4, 12), BorderThickness = new Thickness(2) };
+                void Paint() => card.BorderBrush = radio.IsChecked == true ? Brushes.RoyalBlue : Brushes.LightGray;
+                Paint();
+                radio.IsCheckedChanged += (_, _) =>
+                {
+                    Paint();
+                    if (radio.IsChecked != true || Preferences.WinterOutfit == winter) return;
+                    Preferences.WinterOutfit = winter;
+                    Save();
+                    RestartVideo();
+                };
+                card.Tapped += (_, _) => radio.IsChecked = true;
+                Grid.SetColumn(card, winter ? 1 : 0);
+                choices.Children.Add(card);
+            }
+#endif
+            Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
             Slider("文字气泡大小（%）", Preferences.BubbleScale * 100, 50, 200, value => { Preferences.BubbleScale = value / 100; MoveBubble(); }, 5);
             Toggle("开机启动", StartupEnabled, SetStartup); Toggle("全屏时自动隐藏桌宠", Preferences.HideOnFullscreen, value => { Preferences.HideOnFullscreen = value; ApplySettings(); });
             Select("气泡驻留时间", CompanionPreferences.BubbleDurationLabels, Preferences.BubbleDurationIndex, value => { Preferences.BubbleDurationIndex = value; ResetDwell(); });
         }
         void Model() {
             Title("模型与信息"); Toggle("启用本地大模型", Preferences.ModelEnabled, value => { Preferences.ModelEnabled = value; ApplySettings(); });
+#if COMPANION_MAC
             Toggle("使用 GPU 加速", Preferences.GpuEnabled, value => { Preferences.GpuEnabled = value; ApplySettings(); });
+#endif
             var deviceStatus = Paragraph(""); body.Children.Add(deviceStatus);
             var deviceClock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
             void UpdateDevice() => deviceStatus.Text = "推理设备：" + brain.ExecutionDevice;
@@ -146,10 +182,43 @@ internal sealed partial class LinuxPetWindow
             Toggle("每次启动自动检查更新", Preferences.CheckUpdatesOnStartup, value => Preferences.CheckUpdatesOnStartup = value);
             body.Children.Add(ActionButton("检查更新", async () => await CheckUpdates(true)));
         }
-        navigation.Children.Add(ActionButton("桌宠与显示", () => Navigate(General))); navigation.Children.Add(ActionButton("模型与信息", () => Navigate(Model))); navigation.Children.Add(ActionButton("动作与作息", () => Navigate(Animation)));
+#if COMPANION_MAC
+        navigation.Children.Add(ActionButton("桌宠与显示", () => Navigate(General)));
+#else
+        void RestartVideo()
+        {
+            if (closed || phase == "Exit") return;
+            moveRule = null;
+            Play(policy.Find("待机呼吸休闲"), Puppet ? "PuppetIdle" : "Idle");
+        }
+        void Compatibility()
+        {
+            Title("兼容与排障");
+            void Switch(string label, string hint, bool value, Action<bool> apply)
+            {
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+                var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
+                toggle.IsCheckedChanged += (_, _) => { apply(toggle.IsChecked == true); Save(); };
+                Grid.SetColumn(toggle, 1);
+                row.Children.Add(toggle);
+                body.Children.Add(row);
+                body.Children.Add(Paragraph(hint));
+            }
+            Switch("使用显卡加速", "使用显卡运行内置大模型，关闭后使用 CPU。", Preferences.GpuEnabled,
+                value => { Preferences.GpuEnabled = value; ApplySettings(); });
+            Switch("使用软件解码视频", "如果桌宠出现灰框、花屏等画面异常，可以尝试开启。开启后使用 CPU 播放较低分辨率和帧率的动画。", Preferences.SoftwareVideo,
+                value => { Preferences.SoftwareVideo = value; player.ResetHardwareFallback(); RestartVideo(); });
+        }
+        navigation.Children.Add(ActionButton("陪伴与外观", () => Navigate(General)));
+#endif
+        navigation.Children.Add(ActionButton("模型与信息", () => Navigate(Model))); navigation.Children.Add(ActionButton("动作与作息", () => Navigate(Animation)));
 #if !COMPANION_SAFE
         void Agent() { Title("连接 Agent"); BuildAgentSettings(body); }
         navigation.Children.Add(ActionButton("连接 Agent", () => Navigate(Agent)));
+#endif
+#if !COMPANION_MAC
+        navigation.Children.Add(ActionButton("兼容与排障", () => Navigate(Compatibility)));
 #endif
         navigation.Children.Add(ActionButton("关于与更新", () => Navigate(About)));
         refreshLinuxSettings = () => { var offset = scroll.Offset; selectedPage(); scroll.Offset = offset; };

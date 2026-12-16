@@ -96,7 +96,8 @@ public partial class MainWindow
         DiagnosticLog.Write(DiagnosticEvent.AnimationStarted, kind: phase, action: rule.Id);
         currentAction = rule.Id; animationPhase = phase;
         bool suspendedDrag = phase == "Drag";
-        videoPlayer!.Play(Path.Combine(AnimationDirectory, rule.File), mirror, AnimationFinished,
+        videoPlayer!.ForceSoftware = preferences.SoftwareVideo;
+        videoPlayer.Play(Path.Combine(AnimationDirectory, preferences.AnimationFile(rule.File)), mirror, AnimationFinished,
             startSeconds: suspendedDrag ? 1.5 : 0, endSeconds: suspendedDrag ? 6 : null,
             playbackRate: rule.Pool == "Greeting" ? 1.5 : 1);
     }

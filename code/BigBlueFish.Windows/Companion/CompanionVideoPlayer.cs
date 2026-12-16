@@ -69,6 +69,7 @@ internal sealed class CompanionVideoPlayer : IDisposable
                     {
                         try
                         {
+                            DiagnosticLog.Write(DiagnosticEvent.VideoDecoder, state: hardware ? "video_gpu" : "video_cpu");
                             await Decode(file, hardware, width, height, id, token, completed, startSeconds, endSeconds, playbackRate);
                             break;
                         }
