@@ -137,13 +137,19 @@ internal sealed partial class LinuxPetWindow
                 var editor = new TextBox { Text = File.Exists(path) ? File.ReadAllText(path) : CompanionDialogue.DefaultCard, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 320 };
                 var content = new StackPanel { Spacing = 15 }; content.Children.Add(Paragraph("本地模型和 Agent 共用这张人设卡：只写身份、性格和语气演示，说话规则由桌宠补上。名字写作 {{自称}}、{{称呼}}。本地模型建议不超过 1000 字，越长回复越慢；清空后本地模型用默认人设，Agent 用自身设定。")); content.Children.Add(editor);
                 var window = Dialog("人设卡", content, 700, 560);
+                var error = Paragraph("");
                 content.Children.Add(ActionButton("保存", () => {
-                    Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, editor.Text ?? "");
+                    try
+                    {
+                        Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, editor.Text ?? "");
 #if !COMPANION_SAFE
-                    agent?.Skills.Install(); // mirror into the current Agent's skill folder
+                        agent?.Skills.Install(); // mirror into the current Agent's skill folder
 #endif
-                    window.Close();
-                })); window.Show(settings!);
+                        window.Close();
+                    }
+                    // The card may be locked by an Agent or antivirus; keep the dialog open so the edit is not lost.
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { error.Text = "保存失败：" + e.Message; }
+                })); content.Children.Add(error); window.Show(settings!);
             }));
             Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
             Slider("文字气泡大小（%）", Preferences.BubbleScale * 100, 50, 200, value => { Preferences.BubbleScale = value / 100; MoveBubble(); }, 5);

@@ -24,9 +24,9 @@ public partial class MainWindow
     private string WelcomeText(DateTime now)
     {
         string period = now.Hour switch { >= 5 and < 11 => "早上", >= 11 and < 14 => "中午", >= 14 and < 18 => "下午", _ => "晚上" };
-        return preferences.Render($"主人{period}好，鱼鱼给主人请安啦~");
+        return $"主人{period}好，鱼鱼给主人请安啦~"; // ShowCompanionNotice fills in the names
     }
-    private string FarewellText => preferences.Render("主人再见~鱼鱼喜欢主人哦");
+    private const string FarewellText = "主人再见~鱼鱼喜欢主人哦";
     private void ShowGreetingNotice(string text)
     {
         ShowCompanionNotice(text);

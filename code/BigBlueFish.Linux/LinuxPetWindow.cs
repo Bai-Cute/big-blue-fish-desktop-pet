@@ -119,7 +119,7 @@ internal sealed partial class LinuxPetWindow : Window
             if (exitReady || closed || Puppet) return;
             e.Cancel = true; if (phase == "Exit") return;
             speechVersion++; brain.Stop(); moveRule = null; settings?.Close(); hidden = false; fullscreenHidden = false; Show(); player.Paused = false;
-            Play(policy.Find("女仆屈膝礼仪"), "Exit"); ShowText(Preferences.Render("主人再见~鱼鱼喜欢主人哦"), false, true);
+            Play(policy.Find("女仆屈膝礼仪"), "Exit"); ShowText("主人再见~鱼鱼喜欢主人哦", false, true);
         };
         Closed += (_, _) => { DiagnosticLog.Write(DiagnosticEvent.AppStopped, kind: "Linux"); closed = true; timer.Stop(); StopMcp(); brain.Dispose(); player.Dispose(); bubbleWindow.Close(); settings?.Close(); Save(); mutex.Dispose(); (Avalonia.Application.Current!.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)!.Shutdown(); };
         timer.Tick += async (_, _) => await Tick();
@@ -190,7 +190,7 @@ internal sealed partial class LinuxPetWindow : Window
     void Welcome()
     {
         string period = DateTime.Now.Hour switch { >= 5 and < 11 => "早上", >= 11 and < 14 => "中午", >= 14 and < 18 => "下午", _ => "晚上" };
-        ShowText(Preferences.Render($"主人{period}好，鱼鱼给主人请安啦~"), false, true);
+        ShowText($"主人{period}好，鱼鱼给主人请安啦~", false, true);
         greetingNoticeActive = true;
     }
     void EndWelcome() { if (greetingNoticeActive) bubbleWindow.Hide(); greetingNoticeActive = false; }

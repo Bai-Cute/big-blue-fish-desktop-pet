@@ -427,15 +427,21 @@ public partial class MainWindow
         string path = CompanionDialogue.CardPath;
         var dialog = new ModernWindow("人设卡", "人设卡", "本地模型和 Agent 共用这张人设卡：只写身份、性格和语气演示，说话规则由桌宠补上。名字写作 {{自称}}、{{称呼}}。本地模型建议不超过 1000 字，越长回复越慢；清空后本地模型用默认人设，Agent 用自身设定。", 700, 620) { Owner = owner };
         var editor = new TextBox { Text = System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : CompanionDialogue.DefaultCard, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        dialog.Body.Children.Add(editor);
+        var error = ModernUI.Text("");
+        dialog.Body.Children.Add(editor); dialog.Body.Children.Add(error);
         dialog.Actions.Children.Add(ModernUI.Button("保存", () =>
         {
-            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
-            System.IO.File.WriteAllText(path, editor.Text);
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+                System.IO.File.WriteAllText(path, editor.Text);
 #if !COMPANION_SAFE
-            agent?.Skills.Install(); // mirror into the current Agent's skill folder
+                agent?.Skills.Install(); // mirror into the current Agent's skill folder
 #endif
-            dialog.Close();
+                dialog.Close();
+            }
+            // The card may be locked by an Agent or antivirus; keep the dialog open so the edit is not lost.
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { error.Text = "保存失败：" + e.Message; }
         }, true));
         dialog.Actions.Children.Add(ModernUI.Button("取消", dialog.Close)); dialog.Show();
     }
