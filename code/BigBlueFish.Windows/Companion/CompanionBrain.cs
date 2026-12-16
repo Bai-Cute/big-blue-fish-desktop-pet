@@ -382,7 +382,8 @@ internal sealed class CompanionBrain : IDisposable
         // Qwen's recurrent state can only rewind to a saved checkpoint. A short
         // fixed-prefix prefill creates one before the variable reaction and OCR,
         // without storing any user's screen data or generating a visible reply.
-        string prefix = FixedSpeechInstructions(InputMode == "OCR" ? OcrPersona : Persona);
+        // Renamed here too, so the IndexOf below finds the prefix the model actually sees.
+        string prefix = CompanionPreferences.Named(FixedSpeechInstructions(InputMode == "OCR" ? OcrPersona : Persona), SelfName);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(8));
         var prefillToken = limit.Token;
@@ -390,7 +391,7 @@ internal sealed class CompanionBrain : IDisposable
         {
             using var template = await local.PostAsJsonAsync($"http://127.0.0.1:{port}/apply-template", new
             {
-                messages = new[] { new ChatMessage("system", CompanionPreferences.Named(prefix + CompanionDialogue.ReactionHint(), SelfName)), new ChatMessage("user", "") },
+                messages = new[] { new ChatMessage("system", prefix + CompanionDialogue.ReactionHint()), new ChatMessage("user", "") },
                 chat_template_kwargs = new { enable_thinking = false }
             }, prefillToken);
             template.EnsureSuccessStatusCode();
