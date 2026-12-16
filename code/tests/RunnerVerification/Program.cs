@@ -45,6 +45,23 @@ internal static class Program
         try
         {
             if (args[0] == "--capture-fallback") return await CaptureFallbackVerification.Run(args.Contains("--live"));
+            if (args[0] == "--outfits")
+            {
+                var fish = Path.GetFullPath("code/BigBlueFish.Windows/assets/fish");
+                var test = Directory.CreateTempSubdirectory("fish-outfits-");
+                Environment.CurrentDirectory = test.FullName;
+                var settings = new CompanionPreferences { WinterOutfit = true, SoftwareVideo = true, GpuEnabled = false, WeatherRegionCode = "350622" };
+                settings.Save();
+                var restored = CompanionPreferences.Read();
+                Check(restored.WinterOutfit && restored.SoftwareVideo && !restored.GpuEnabled && restored.WeatherRegionCode == "350622", "outfit, decoder, GPU and location persist independently");
+                foreach (var file in Directory.GetFiles(fish, "*.webm"))
+                {
+                    var name = Path.GetFileName(file);
+                    var expected = File.Exists(Path.Combine(fish, "winter", name)) ? name : "待机呼吸休闲.webm";
+                    Check(restored.AnimationFile(name) == Path.Combine("winter", expected) && new CompanionPreferences().AnimationFile(name) == name, name);
+                }
+                return 0;
+            }
             if (args[0] == "--diagnostics") return DiagnosticVerification.Run(args[1]);
             if (args[0] == "--device-live") return await InferenceDeviceVerification.Live(args[1]);
             InferenceDeviceVerification.Rules();

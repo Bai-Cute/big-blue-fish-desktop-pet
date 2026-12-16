@@ -16,5 +16,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python tools/Check-Attribution.py --self-test
-      - run: python tools/Check-Attribution.py HEAD
+      - name: Check full history with trusted attribution rules
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          script=tools/Check-Attribution.py
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git show "$BASE_SHA:$script" > "$RUNNER_TEMP/check.py"
+            script="$RUNNER_TEMP/check.py"
+          fi
+          python -I "$script" --self-test
+          python -I "$script" HEAD

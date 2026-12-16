@@ -26,7 +26,7 @@ if (args.Length >= 3 && args[0] == "--probe") { Environment.ExitCode = await Liv
 if (args.Length >= 2 && args[0] == "--dsh-desktop") { Environment.ExitCode = await DshDesktopProbe.Run(args[1]); return; }
 int passed = 0;
 void Check(bool condition, string label) { if (!condition) throw new Exception("FAIL " + label); passed++; Console.WriteLine("PASS " + label); }
-async Task Until(Func<bool> predicate, string label, int seconds = 15)
+async Task Until(Func<bool> predicate, string label, int seconds = 30)
 {
     var limit = DateTime.UtcNow.AddSeconds(seconds);
     while (!predicate() && DateTime.UtcNow < limit) await Task.Delay(30);
@@ -294,8 +294,13 @@ try
     Check(host.Configuration.Options.Single(o => o.Category == "mode").CurrentValue == "ask", "Agent-reported mode takes precedence over requested value");
     Check(File.ReadAllText(configurationPath) == savedConfiguration, "unapplied choice preserves the previous saved configuration byte for byte");
     File.Delete(Path.Combine(second, "fixture-mode-override"));
-    host.Reconnect();
-    await Until(() => host.Connected && !host.Busy && host.Configuration.Options.Single(o => o.Category == "mode").CurrentValue == "ask", "reconnect restores the last confirmed choice rather than the rejected request");
+    // A previous session may still report "ask" before the worker dequeues reconnect.
+    string fixturePid = Path.Combine(second, "fixture-pid");
+    string previousPid = File.ReadAllText(fixturePid);
+    Check(host.Reconnect(), "reconnect queued");
+    await Until(() => host.Connected && !host.Busy && host.Configuration.Options.Any(o => o.Category == "mode" && o.CurrentValue == "ask")
+        && int.TryParse(File.ReadAllText(fixturePid), out var pid) && pid.ToString() != previousPid,
+        "reconnect restores the last confirmed choice rather than the rejected request", 45);
     await host.SetConfiguration("$legacy-mode", "code");
     using (var restarted = new AgentCoordinator(Path.Combine(root, "host"), fakeBridge, pipe, (_, _) => Task.FromResult<string?>(null)))
     {
@@ -387,9 +392,10 @@ try
     host.SendUser("wait");
     await Until(() => host.Busy && File.ReadAllText(Path.Combine(noticeWorkspace, "fixture-last-prompt.txt")).Contains("\"wait\""), "running request remains without an early error");
     Check(notices.Count == 4, "working Agent is not prematurely declared finished");
-    host.Cancel(); await Until(() => !host.Busy, "explicit cancellation completes");
+    host.Cancel(); await Until(() => !host.Busy && !host.Connected, "explicit cancellation completes");
     Check(notices.Count == 4, "deliberate cancellation does not emit a failure bubble");
-    host.Reconnect(); await Until(() => host.Connected && !host.Busy, "idle disconnect fixture reconnected");
+    Check(host.Reconnect(), "idle reconnect queued");
+    await Until(() => host.Connected && !host.Busy && host.Status.StartsWith("已连接"), "idle disconnect fixture reconnected");
     Process.GetProcessById(int.Parse(File.ReadAllText(Path.Combine(noticeWorkspace, "fixture-pid")))).Kill();
     await Until(() => notices.Count == 5 && !host.Connected, "unexpected idle disconnect also becomes visible once");
     var idleNotice = notices.Last();

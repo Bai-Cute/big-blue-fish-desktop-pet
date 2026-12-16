@@ -1,0 +1,129 @@
+name: Desktop verification
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DOTNET_NOLOGO: 'true'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  PYTHONUTF8: '1'
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+      mac: ${{ steps.check.outputs.mac }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install decoder if needed
+        run: command -v ffmpeg || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+      - name: Regions, privacy, media and review summary
+        id: check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Use the target branch's rules when evaluating an external patch.
+            for script in CiChecks.py Verify-AnimationMedia.py; do
+              git show "$BASE_SHA:tools/$script" > "$RUNNER_TEMP/$script"
+            done
+            python -I "$RUNNER_TEMP/CiChecks.py"
+          else
+            python -I tools/CiChecks.py
+          fi
+  build:
+    needs: policy
+    if: needs.policy.outputs.build == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+        edition: [Standard, Safe]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.401
+      - name: Locked self-contained publish and edition checks
+        shell: pwsh
+        run: |
+          $platform, $rid = if ($IsWindows) { 'Windows','win-x64' } else { 'Linux','linux-x64' }
+          $edition = '${{ matrix.edition }}'
+          $out = Join-Path $env:RUNNER_TEMP 'desktop'
+          dotnet publish "code/BigBlueFish.$platform" -c Release -r $rid --self-contained true "-p:CompanionEdition=$edition" -p:RestoreLockedMode=true -o $out
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $runtime = if ($IsWindows) { 'coreclr.dll' } else { 'libcoreclr.so' }
+          if (!(Test-Path "$out/$runtime")) { throw "Missing $runtime" }
+          foreach ($module in 'Agent','Control') {
+            if ((Test-Path "$out/BigBlueFish.$module.dll") -ne ($edition -eq 'Standard')) { throw "Unexpected $module for $edition" }
+          }
+          if ($edition -eq 'Standard') {
+            dotnet publish code/BigBlueFish.Mcp -c Release -r $rid --self-contained true -p:RestoreLockedMode=true -o "$env:RUNNER_TEMP/bridge"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Windows regression tests with local fixtures
+        if: runner.os == 'Windows' && matrix.edition == 'Standard'
+        shell: pwsh
+        run: |
+          function Invoke-Verification([string]$project, [string[]]$options) {
+            dotnet run --project "code/tests/$project" -c Release -p:RestoreLockedMode=true -- @options
+            if ($LASTEXITCODE) { throw "$project $options failed" }
+          }
+          Invoke-Verification AnimationVerification
+          Invoke-Verification OcrLayoutVerification
+          Invoke-Verification InstallerVerification @('--deployment', "$env:RUNNER_TEMP/deployment")
+          foreach ($case in 'outfits','diagnostics','capture-fallback','weather-cache','news-rules') {
+            Invoke-Verification RunnerVerification @("--$case", "$env:RUNNER_TEMP/$case")
+          }
+          Invoke-Verification AgentVerification
+  mac:
+    needs: policy
+    if: needs.policy.outputs.mac == 'true'
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.401
+      - run: |
+          for edition in Standard Safe; do
+            dotnet publish code/BigBlueFish.Mac -c Release -r osx-arm64 --self-contained true -p:CompanionEdition=$edition -p:RestoreLockedMode=true -o "$RUNNER_TEMP/$edition"
+          done
+  gate:
+    name: Desktop CI
+    if: always()
+    needs: [policy, build, mac]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every applicable job
+        env:
+          POLICY: ${{ needs.policy.result }}
+          BUILD: ${{ needs.build.result }}
+          MAC: ${{ needs.mac.result }}
+          WANT_BUILD: ${{ needs.policy.outputs.build }}
+          WANT_MAC: ${{ needs.policy.outputs.mac }}
+        run: |
+          test "$POLICY" = success
+          verify() {
+            case "$1:$2" in true:success|false:skipped) return 0 ;; *) return 1 ;; esac
+          }
+          verify "$WANT_BUILD" "$BUILD"
+          verify "$WANT_MAC" "$MAC"
