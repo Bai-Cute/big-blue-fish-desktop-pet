@@ -77,7 +77,7 @@ internal static class Program
 #if COMPANION_OCR
             if (args[0] == "--persona-screen") return await PersonaVerification.ActualScreen(args[1], args[2]);
 #endif
-            if (args[0] == "--persona-trial") return await PersonaVerification.Run(args[1], args[2], args[3]);
+            if (args[0] == "--persona-trial") return await PersonaVerification.Run(args[1], args[2], args[3], args.Length > 4 ? args[4] : null);
             if (args[0] == "--weather-cache") return await WeatherCacheVerification.Run(args[1], args.Contains("--live"));
             string root = Path.GetFullPath(args[0]);
             Directory.CreateDirectory(root);
@@ -227,10 +227,16 @@ internal static class Program
             Check(CompanionBrain.BuildMessages(CompanionBrain.Persona, request, new CompanionWindowImage("data:image/jpeg;base64,AA==", 1, 1))[1].content is object[] { Length: 2 },
                 "vision content keeps image and screen text in the user role");
             Check(CompanionBrain.Persona.Contains("当前活动") && CompanionBrain.Persona.Contains("桌面、新标签页、主页"), "Persona matches current content and entry-screen behavior");
-            Check(CompanionPreferences.NormalizeSelfName("  鲸鲸\n ") == "鲸鲸" && CompanionPreferences.NormalizeSelfName(" ") == CompanionPreferences.DefaultSelfName
-                && CompanionPreferences.NormalizeSelfName("一二三四五六七八九") == "一二三四五六七八", "self-name is trimmed, defaulted and capped");
-            foreach (var prompt in new[] { CompanionBrain.Persona, CompanionBrain.OcrPersona, CompanionBrain.WeatherPersona, CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona) })
-                Check(!CompanionPreferences.Named(prompt, "鲸鲸").Contains("鱼鱼") && CompanionPreferences.Named(prompt, "鲸鲸").Contains("鲸鲸"), "local prompt fully renamed by self-name");
+            Check(CompanionPreferences.NormalizeName("  鲸鲸\n ", "鱼鱼") == "鲸鲸" && CompanionPreferences.NormalizeName(" ", "鱼鱼") == "鱼鱼"
+                && CompanionPreferences.NormalizeName("一二三四五六七八九", "鱼鱼") == "一二三四五六七八", "names are trimmed, defaulted and capped");
+            foreach (var task in new[] { CompanionBrain.FixedSpeechInstructions(CompanionBrain.OcrPersona), CompanionBrain.WeatherPersona, CompanionBrain.NewsPersona })
+                Check(!task.Contains("鱼鱼") && !task.Contains("你是") && !task.Contains("撒娇") && !task.Contains("可爱"), "task rules carry no identity or personality");
+            Check(CompanionDialogue.DefaultCard.Contains("{{自称}}") && CompanionDialogue.DefaultCard.Contains("语气演示") && !CompanionDialogue.DefaultCard.Contains("鱼鱼"),
+                "shipped card is the local voice with name placeholders");
+            var named = new CompanionPreferences { SelfName = "鲸鲸", UserAddress = "前辈" };
+            string rendered = named.Render(CompanionDialogue.DefaultCard + CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona));
+            Check(rendered.Contains("鲸鲸") && rendered.Contains("前辈") && !rendered.Contains("鱼鱼") && !rendered.Contains("主人") && !rendered.Contains("{{"), "card and task rules render both names");
+            Check(new CompanionPreferences { SelfName = "主人鱼" }.Render("鱼鱼") == "主人鱼", "a name containing the other legacy word is not rewritten");
             using (var briefBrain =new CompanionBrain(Process.Start, TimeSpan.FromSeconds(60), newsRoll: () => 1))
             {
                 var briefs = new HashSet<string>();
@@ -238,10 +244,10 @@ internal static class Program
                 var brief = briefs.First();
                 Check(brief.Contains(CompanionBrain.AgentSpeechInstructions(false))
                     && brief.Contains("屏幕资料结束") && !brief.Contains(CompanionDialogue.OcrObserverGuidance), "Agent brief carries scene guidance and screen material");
-                Check(!brief.Contains("鱼鱼最想说") && !brief.Contains(CompanionDialogue.Tone) && !brief.Contains("自称鱼鱼") && brief.Contains("persona.md 为准"),
-                    "Agent brief leaves identity and self-reference to persona.md");
+                Check(!brief.Contains("鱼鱼最想说") && !brief.Contains("你是") && !brief.Contains("撒娇") && !brief.Contains("语气演示"),
+                    "Agent brief leaves identity and personality to the persona card");
                 Check(briefs.Count >= 2 && briefs.All(b => b.Contains("这一回可以")), "Agent brief rolls the same random reaction hint per event");
-                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text is var weatherBrief && weatherBrief.Contains(CompanionDialogue.AgentWeatherPersona) && !weatherBrief.Contains("鱼鱼的口吻"),
+                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text is var weatherBrief && weatherBrief.Contains(CompanionBrain.WeatherPersona) && !weatherBrief.Contains("鱼鱼的口吻"),
                     "Agent weather brief uses weather guidance without the built-in self-name");
             }
             Console.WriteLine($"RESULT {checks} runner/prompt checks passed ({CompanionBrain.InputMode}); child responses are fault fixtures, not real model evaluation");

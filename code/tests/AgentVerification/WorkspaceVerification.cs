@@ -12,7 +12,7 @@ static class WorkspaceVerification
         var codex = new AgentSkillStore(data, HarnessCatalog.Get("codex"), store.Current); claude.Install(); codex.Install();
         check(claude.Workspace == codex.Workspace && claude.DirectoryPath != codex.DirectoryPath, "harnesses share user files with native skill discovery directories");
         string shipped = claude.Persona();
-        check(shipped.Contains(AgentSkillStore.SelfNamePlaceholder) && !shipped.Contains("鱼鱼"), "shipped persona card uses the self-name placeholder, not a hardcoded name");
+        check(shipped.Contains("{{自称}}") && !shipped.Contains("鱼鱼"), "shipped persona card uses the self-name placeholder, not a hardcoded name");
         string legacyDefault = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "legacy-default-persona.md"));
         AtomicText.Write(claude.SharedPersonaPath, legacyDefault.Replace("\n", "\r\n")); claude.Install();
         check(claude.Persona() == shipped, "untouched old default card is upgraded to the placeholder card");

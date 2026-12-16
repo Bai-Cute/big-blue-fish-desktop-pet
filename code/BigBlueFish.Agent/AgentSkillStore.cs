@@ -19,9 +19,8 @@ public sealed class AgentSkillStore
     }
     private string MirrorDirectory(string skillDirectory) => Path.Combine(Workspace, skillDirectory.Replace('/', Path.DirectorySeparatorChar), "big-blue-fish");
     public string Persona() => File.ReadAllText(SharedPersonaPath);
-    // The 1.1.0–1.1.8-beta.2 default card (hardcoded 鱼鱼); an untouched copy is upgraded to the placeholder card.
-    private const string LegacyDefaultPersonaHash = "EC6828A228D3F67748BB2589312071F8A4374D4EEAC3A81815CBEED520768D10";
-    public const string SelfNamePlaceholder = "{{自称}}";
+    // Earlier shipped default cards (1.1.0–1.1.7 with hardcoded 鱼鱼, then the 1.1.8 beta card); untouched copies are upgraded.
+    private static readonly string[] LegacyDefaultPersonaHashes = ["EC6828A228D3F67748BB2589312071F8A4374D4EEAC3A81815CBEED520768D10", "07BFAD3CAF55E6445B57870F6FCB736BD1F7E9EFE3D41A9E23F40672E8C61F7E"];
     public void Install()
     {
         Directory.CreateDirectory(DirectoryPath);
@@ -43,7 +42,7 @@ public sealed class AgentSkillStore
     {
         string fallback = Resource("persona.md");
         bool Unedited(string text) => text == fallback || Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
-            Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Trim().TrimStart('﻿')))) == LegacyDefaultPersonaHash;
+            Encoding.UTF8.GetBytes(text.Replace("\r\n", "\n").Trim().TrimStart('﻿')))) is var hash && LegacyDefaultPersonaHashes.Contains(hash);
         if (!File.Exists(SharedPersonaPath))
         {
             // Adopt the newest card edited before personas were shared; untouched defaults get the current default.

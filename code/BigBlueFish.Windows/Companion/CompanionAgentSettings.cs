@@ -63,7 +63,6 @@ public partial class MainWindow
         var chatLogAll = new CheckBox { Content = "聊天记录显示鱼鱼说过的所有话", IsChecked = preferences.ChatLogShowAll, Margin = new(0, 10, 0, 5) };
         extra.Children.Add(chatLogAll); extra.Children.Add(ModernUI.Text("在输入框上向上滚动可查看聊天记录。默认只显示主人说的话，以及它前后鱼鱼的那一句。"));
         chatLogAll.Click += (_, _) => { preferences.ChatLogShowAll = chatLogAll.IsChecked == true; SaveCompanion(); };
-        extra.Children.Add(ModernUI.Button("编辑人设", () => EditAgentPersona(owner)));
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray };
         extra.Children.Add(new Expander { Header = "连接详情", Content = details, Margin = new(0, 10, 0, 8) });
         var clock = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
@@ -117,16 +116,6 @@ public partial class MainWindow
         clock.Tick += (_, _) => Refresh(); Refresh(); clock.Start(); return clock.Stop;
     }
 
-    private void EditAgentPersona(Window owner)
-    {
-        if (agent == null) return;
-        var skills = agent.Skills; skills.Install();
-        var dialog = new ModernWindow("鱼鱼人设", "鱼鱼人设", "所有 Agent 与工作区共用这一份人设卡；保存后在下一轮消息中应用，可修改或清空。名字写作 {{自称}}，会换成常规设置中的自称。", 700, 620) { Owner = owner };
-        var editor = new TextBox { Text = skills.Persona(), AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        dialog.Body.Children.Add(editor);
-        dialog.Actions.Children.Add(ModernUI.Button("保存", () => { AtomicText.Write(skills.SharedPersonaPath, editor.Text); skills.Install(); dialog.Close(); }, true));
-        dialog.Actions.Children.Add(ModernUI.Button("取消", dialog.Close)); dialog.Show();
-    }
     private async Task<string?> RequestAgentPermission(AgentPermission request, CancellationToken token)
     {
         return await Dispatcher.InvokeAsync(async () => {

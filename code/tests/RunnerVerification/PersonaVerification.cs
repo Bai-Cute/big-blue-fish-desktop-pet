@@ -33,11 +33,13 @@ internal static class PersonaVerification
         return 0;
     }
 #endif
-    internal static async Task<int> Run(string root, string fixtureFile, string outputFile)
+    internal static async Task<int> Run(string root, string fixtureFile, string outputFile, string? names = null)
     {
         Environment.CurrentDirectory = Path.GetFullPath(root);
         var scenes = JsonSerializer.Deserialize<Scene[]>(File.ReadAllText(fixtureFile))!;
         using var brain = new CompanionBrain { StopOnBattery = false };
+        // Optional "自称,称呼" checks that the rendered card holds up with renamed characters.
+        if (names?.Split(',') is [var self, var address]) brain.Render = new CompanionPreferences { SelfName = self, UserAddress = address }.Render;
         await brain.WarmUp();
         if (brain.RunnerPid == null) throw new Exception("Actual model did not load: " + brain.Status);
         var complete = typeof(CompanionBrain).GetMethod("Complete", BindingFlags.Instance | BindingFlags.NonPublic)!;

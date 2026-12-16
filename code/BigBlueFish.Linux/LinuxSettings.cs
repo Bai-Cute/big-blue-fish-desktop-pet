@@ -30,7 +30,7 @@ internal sealed partial class LinuxPetWindow
     }
     void ApplySettings(PixelPoint? requestedPosition = null)
     {
-        speechVersion++; brain.Stop(); brain.UseGpu = Preferences.GpuEnabled; brain.StopOnBattery = Preferences.StopModelOnBattery; brain.WeatherRegionCode = Preferences.WeatherRegionCode; brain.SelfName = Preferences.SelfName;
+        speechVersion++; brain.Stop(); brain.UseGpu = Preferences.GpuEnabled; brain.StopOnBattery = Preferences.StopModelOnBattery; brain.WeatherRegionCode = Preferences.WeatherRegionCode;
         ConfigureAgent();
         Rescale(); var appliedPosition = Clamp(requestedPosition); nextSpeech = DateTime.UtcNow.Add(Preferences.NextSpeechDelay(random)); nextEvent = DateTime.UtcNow.AddSeconds(Preferences.AnimationIntervalSeconds); nextWarmup = DateTime.MinValue;
         if (!Preferences.HideOnFullscreen && fullscreenHidden) { fullscreenHidden = false; if (!hidden) Show(); }
@@ -121,18 +121,30 @@ internal sealed partial class LinuxPetWindow
                 choices.Children.Add(card);
             }
 #endif
-            body.Children.Add(new TextBlock { Text = "自称", Margin = new Thickness(0, 4, 0, 4) });
-            var selfName = new TextBox { Text = Preferences.SelfName, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
-            selfName.TextChanged += (_, _) => {
-                string name = CompanionPreferences.NormalizeSelfName(selfName.Text);
-                if (name == Preferences.SelfName) return;
-                Preferences.SelfName = brain.SelfName = name;
+            void NameBox(string label, string value, Action<string> set) {
+                body.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 4, 0, 4) });
+                var box = new TextBox { Text = value, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+                box.TextChanged += (_, _) => { set(box.Text ?? ""); Save(); }; body.Children.Add(box);
+            }
+            NameBox("自称", Preferences.SelfName, v => Preferences.SelfName = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultSelfName));
+            NameBox("称呼", Preferences.UserAddress, v => Preferences.UserAddress = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultUserAddress));
+            body.Children.Add(Paragraph("人设卡、问候和告别里的 {{自称}}、{{称呼}} 会换成这两个名字；留空恢复“鱼鱼”“主人”。"));
+            body.Children.Add(ActionButton("编辑人设卡", () => {
 #if !COMPANION_SAFE
-                if (agent != null) agent.SelfName = name;
+                agent?.Skills.Install(); // adopts an older per-Agent card before showing the shared one
 #endif
-                Save();
-            };
-            body.Children.Add(selfName); body.Children.Add(Paragraph("问候、告别、本地模型吐字和 Agent 人设卡中的“鱼鱼”都会换成这个名字；留空恢复“鱼鱼”。"));
+                string path = CompanionDialogue.CardPath;
+                var editor = new TextBox { Text = File.Exists(path) ? File.ReadAllText(path) : CompanionDialogue.DefaultCard, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 320 };
+                var content = new StackPanel { Spacing = 15 }; content.Children.Add(Paragraph("本地模型和 Agent 共用这张人设卡：只写身份、性格和语气演示，说话规则由桌宠补上。名字写作 {{自称}}、{{称呼}}。本地模型建议不超过 1000 字，越长回复越慢；清空后本地模型用默认人设，Agent 用自身设定。")); content.Children.Add(editor);
+                var window = Dialog("人设卡", content, 700, 560);
+                content.Children.Add(ActionButton("保存", () => {
+                    Directory.CreateDirectory(Path.GetDirectoryName(path)!); File.WriteAllText(path, editor.Text ?? "");
+#if !COMPANION_SAFE
+                    agent?.Skills.Install(); // mirror into the current Agent's skill folder
+#endif
+                    window.Close();
+                })); window.Show(settings!);
+            }));
             Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
             Slider("文字气泡大小（%）", Preferences.BubbleScale * 100, 50, 200, value => { Preferences.BubbleScale = value / 100; MoveBubble(); }, 5);
             Toggle("开机启动", StartupEnabled, SetStartup); Toggle("全屏时自动隐藏桌宠", Preferences.HideOnFullscreen, value => { Preferences.HideOnFullscreen = value; ApplySettings(); });

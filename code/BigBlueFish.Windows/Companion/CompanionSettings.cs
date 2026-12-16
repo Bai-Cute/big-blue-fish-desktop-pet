@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using BigBlueFish.Deployment;
 
 namespace BigBlueFish.Windows;
 public partial class MainWindow
@@ -191,20 +192,19 @@ public partial class MainWindow
             Grid.SetColumn(card, winter ? 1 : 0);
             choices.Children.Add(card);
         }
-        p.Children.Add(new TextBlock { Text = "自称", Margin = new Thickness(0, 7, 0, 4) });
-        var selfName = new TextBox { Text = preferences.SelfName, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
-        selfName.TextChanged += (_, _) =>
+        void NameBox(string label, string value, Action<string> set)
         {
-            string name = CompanionPreferences.NormalizeSelfName(selfName.Text);
-            if (name == preferences.SelfName) return;
-            preferences.SelfName = brain.SelfName = name;
-#if !COMPANION_SAFE
-            if (agent != null) agent.SelfName = name;
-#endif
-            SaveCompanion();
-        };
-        p.Children.Add(selfName);
-        Hint("问候、告别、本地模型吐字和 Agent 人设卡中的“鱼鱼”都会换成这个名字；留空恢复“鱼鱼”。");
+            p.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 7, 0, 4) });
+            var box = new TextBox { Text = value, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+            box.TextChanged += (_, _) => { set(box.Text); SaveCompanion(); };
+            p.Children.Add(box);
+        }
+        NameBox("自称", preferences.SelfName, v => preferences.SelfName = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultSelfName));
+        NameBox("称呼", preferences.UserAddress, v => preferences.UserAddress = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultUserAddress));
+        Hint("人设卡、问候和告别里的 {{自称}}、{{称呼}} 会换成这两个名字；留空恢复“鱼鱼”“主人”。");
+        var personaButton = new Button { Content = "编辑人设卡", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 0, 14) };
+        personaButton.Click += (_, _) => EditPersona(w);
+        p.Children.Add(personaButton);
         Toggle("全屏时自动隐藏桌宠", preferences.HideOnFullscreen, v =>
         {
             preferences.HideOnFullscreen = v;
@@ -419,6 +419,26 @@ public partial class MainWindow
         }));
     }
 
+    private void EditPersona(Window owner)
+    {
+#if !COMPANION_SAFE
+        agent?.Skills.Install(); // adopts an older per-Agent card before showing the shared one
+#endif
+        string path = CompanionDialogue.CardPath;
+        var dialog = new ModernWindow("人设卡", "人设卡", "本地模型和 Agent 共用这张人设卡：只写身份、性格和语气演示，说话规则由桌宠补上。名字写作 {{自称}}、{{称呼}}。本地模型建议不超过 1000 字，越长回复越慢；清空后本地模型用默认人设，Agent 用自身设定。", 700, 620) { Owner = owner };
+        var editor = new TextBox { Text = System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : CompanionDialogue.DefaultCard, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 320, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        dialog.Body.Children.Add(editor);
+        dialog.Actions.Children.Add(ModernUI.Button("保存", () =>
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path)!);
+            System.IO.File.WriteAllText(path, editor.Text);
+#if !COMPANION_SAFE
+            agent?.Skills.Install(); // mirror into the current Agent's skill folder
+#endif
+            dialog.Close();
+        }, true));
+        dialog.Actions.Children.Add(ModernUI.Button("取消", dialog.Close)); dialog.Show();
+    }
     private void ActivateCompanionSettings(Window window)
     {
         if (window.WindowState == WindowState.Minimized)

@@ -128,7 +128,7 @@ public partial class MainWindow
             UseGpu = preferences.GpuEnabled,
             StopOnBattery = preferences.StopModelOnBattery,
             WeatherRegionCode = preferences.WeatherRegionCode,
-            SelfName = preferences.SelfName
+            Render = preferences.Render
         };
         InitializeComponent();
         System.Windows.Shell.WindowChrome.SetWindowChrome(this, null);

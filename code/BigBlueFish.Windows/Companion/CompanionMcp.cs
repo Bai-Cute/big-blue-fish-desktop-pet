@@ -99,7 +99,6 @@ public partial class MainWindow
     private void ConfigureAgent()
     {
         UpdateAgentPowerPolicy();
-        if (agent != null) agent.SelfName = preferences.SelfName;
         agent?.Configure(preferences.AgentHarnessId, new(preferences.AgentEnabled, preferences.PuppetMode, preferences.AgentDailySpeech));
         if (!AgentDailyActive) nextWarmup = DateTime.MinValue;
     }
@@ -140,6 +139,7 @@ public partial class MainWindow
                 Path.Combine(AppContext.BaseDirectory, "BigBlueFish.Mcp.exe"), agentPipe, RequestAgentPermission,
                 App.Args.Contains("--test-mode") ? Path.Combine(Environment.CurrentDirectory, "agent-test-workspace") : null);
             agent = coordinator;
+            coordinator.PersonaRenderer = preferences.RenderAgentCard;
             coordinator.Notice += notice => Dispatcher.BeginInvoke(() => {
                 if (agent == coordinator && coordinator.CanDisplayNotice(notice) && !companionClosed && !exitAnimation)
                     ShowMcpSpeech(notice.Text, false);

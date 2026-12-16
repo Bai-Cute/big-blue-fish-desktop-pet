@@ -36,15 +36,20 @@ internal sealed class CompanionPreferences
     public bool AgentRespondToClick { get; set; }
     public bool AgentRespondToDrag { get; set; }
     public bool ChatLogShowAll { get; set; }
-    /// <summary>The pet's self-name; replaces the built-in "鱼鱼" in greetings, local prompts and the Agent persona card.</summary>
+    /// <summary>How the pet calls itself and the user; fills {{自称}}/{{称呼}} and the legacy 鱼鱼/主人 in the card and greetings.</summary>
     public string SelfName { get; set; } = DefaultSelfName;
-    internal const string DefaultSelfName = "鱼鱼";
-    internal static string NormalizeSelfName(string? name)
+    public string UserAddress { get; set; } = DefaultUserAddress;
+    internal const string DefaultSelfName = "鱼鱼", DefaultUserAddress = "主人";
+    internal static string NormalizeName(string? name, string fallback)
     {
         string value = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
-        return value.Length == 0 ? DefaultSelfName : value.Length > 8 ? value[..8] : value;
+        return value.Length == 0 ? fallback : value.Length > 8 ? value[..8] : value;
     }
-    internal static string Named(string text, string selfName) => text.Replace(DefaultSelfName, selfName);
+    // Legacy words become placeholders first, so a name containing the other word is never rewritten.
+    internal string Render(string text) => text.Replace(DefaultSelfName, "{{自称}}").Replace(DefaultUserAddress, "{{称呼}}")
+        .Replace("{{自称}}", SelfName).Replace("{{称呼}}", UserAddress);
+    /// <summary>The card as an Agent sees it: names stated up front, since host text keeps 主人 as the role word for the user.</summary>
+    internal string RenderAgentCard(string card) => $"你的自称是“{SelfName}”，称呼用户为“{UserAddress}”；宿主说明中的“主人”都指用户。\n" + Render(card);
     // Old UI/animation helpers use this internal alias. Legacy MCP settings do not turn on a new CLI connection.
     [JsonIgnore] public bool McpEnabled { get => AgentEnabled; set => AgentEnabled = value; }
     public bool PuppetMode { get; set; }
@@ -139,7 +144,8 @@ internal sealed class CompanionPreferences
                     s.SpeechMinMinutes = NormalizeSpeechMinimum(s.SpeechMinMinutes);
                     s.BubbleDurationIndex = Math.Clamp(s.BubbleDurationIndex, 0, BubbleDurations.Length - 1);
                     s.WeatherRegionCode = CompanionRegions.District(s.WeatherRegionCode).Code;
-                    s.SelfName = NormalizeSelfName(s.SelfName);
+                    s.SelfName = NormalizeName(s.SelfName, DefaultSelfName);
+                    s.UserAddress = NormalizeName(s.UserAddress, DefaultUserAddress);
                     return s;
                 }
             }

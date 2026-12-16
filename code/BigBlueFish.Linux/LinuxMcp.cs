@@ -68,7 +68,7 @@ internal sealed partial class LinuxPetWindow
         catch (IOException) { return new(material.Text + "\n本轮未取得有效前台截图，按已有情境自然关心主人。"); }
     }
 
-    void ConfigureAgent() { UpdateAgentPowerPolicy(); if (agent != null) agent.SelfName = Preferences.SelfName; agent?.Configure(Preferences.AgentHarnessId, new(Preferences.AgentEnabled, Preferences.PuppetMode, Preferences.AgentDailySpeech)); if (!AgentDailyActive) nextWarmup = DateTime.MinValue; }
+    void ConfigureAgent() { UpdateAgentPowerPolicy(); agent?.Configure(Preferences.AgentHarnessId, new(Preferences.AgentEnabled, Preferences.PuppetMode, Preferences.AgentDailySpeech)); if (!AgentDailyActive) nextWarmup = DateTime.MinValue; }
     bool agentPowerPaused;
     void UpdateAgentPowerPolicy()
     {
@@ -99,7 +99,7 @@ internal sealed partial class LinuxPetWindow
         {
             var coordinator = new AgentCoordinator(Path.Combine(Environment.CurrentDirectory, "agent"), Path.Combine(AppContext.BaseDirectory, "BigBlueFish.Mcp"), agentPipe, RequestAgentPermission,
                 App.Args.Contains("--test-mode") ? Path.Combine(Environment.CurrentDirectory, "agent-test-workspace") : null);
-            agent = coordinator;
+            agent = coordinator; coordinator.PersonaRenderer = Preferences.RenderAgentCard;
             coordinator.Notice += notice => Dispatcher.UIThread.Post(() => {
                 if (agent == coordinator && coordinator.CanDisplayNotice(notice)) SayExternal(notice.Text);
             });
