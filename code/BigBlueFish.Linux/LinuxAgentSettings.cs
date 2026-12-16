@@ -12,7 +12,7 @@ internal sealed partial class LinuxPetWindow
     void BuildAgentSettings(StackPanel body)
     {
         var enabled = new CheckBox { Content = "连接本机兼容的 CLI Harness", IsChecked = Preferences.AgentEnabled };
-        body.Children.Add(enabled); body.Children.Add(Paragraph("通过已安装的 Agent 与鱼鱼对话，并控制鱼鱼的行为。"));
+        body.Children.Add(enabled); body.Children.Add(Paragraph(Preferences.Render("通过已安装的 Agent 与鱼鱼对话，并控制鱼鱼的行为。")));
         var extra = new StackPanel { IsVisible = Preferences.AgentEnabled, Spacing = 8 }; body.Children.Add(extra);
         extra.Children.Add(new TextBlock { Text = "选择 Harness" });
         var select = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch };
@@ -33,14 +33,14 @@ internal sealed partial class LinuxPetWindow
         var state = Paragraph(""); extra.Children.Add(state);
         var actions = new WrapPanel();
         actions.Children.Add(ActionButton("重新连接", () => agent?.Reconnect()));
-        actions.Children.Add(ActionButton("开始新对话", async () => { if (await Confirm("开始新对话", "将建立新的鱼鱼对话，后续使用新的上下文。")) agent?.NewConversation(); }));
+        actions.Children.Add(ActionButton("开始新对话", async () => { if (await Confirm("开始新对话", Preferences.Render("将建立新的鱼鱼对话，后续使用新的上下文。"))) agent?.NewConversation(); }));
         actions.Children.Add(ActionButton("取消当前请求", () => agent?.Cancel())); extra.Children.Add(actions);
         var refreshWorkspace = BuildAgentWorkspaceSettings(extra);
         var refreshConfiguration = BuildAgentConfigurationSettings(extra);
         var daily = new CheckBox { Content = ControlTools.DailySpeechLabel, IsChecked = Preferences.AgentDailySpeech }; extra.Children.Add(daily);
-        extra.Children.Add(Paragraph(ControlTools.DailySpeechDescription));
+        extra.Children.Add(Paragraph(Preferences.Render(ControlTools.DailySpeechDescription)));
         var puppet = new CheckBox { Content = ControlTools.BehaviorControlLabel, IsChecked = Preferences.PuppetMode }; extra.Children.Add(puppet);
-        extra.Children.Add(Paragraph(ControlTools.BehaviorControlDescription));
+        extra.Children.Add(Paragraph(Preferences.Render(ControlTools.BehaviorControlDescription)));
         var wake = Paragraph(""); extra.Children.Add(wake);
         var details = Paragraph(""); extra.Children.Add(new Expander { Header = "连接详情", Content = details });
         void Refresh()
@@ -54,16 +54,17 @@ internal sealed partial class LinuxPetWindow
                 : Preferences.PuppetMode ? "Agent 安排日常关心的时机，本地模型负责吐字。下一次关心：" + (agent?.NextWake ?? "等待 Agent 预约") : Preferences.AgentDailySpeech ? "鱼鱼决定何时关心主人，Agent 编写关心的话。" : "鱼鱼按自己的节奏关心主人，日常说话使用内置模型。";
             if (Preferences.AiPausedOnBattery) wake.Text = "鱼鱼的 AI 功能已按供电设置暂停，插电后恢复。";
             else if (Preferences.PuppetMode && agent?.Connected != true) wake.Text += "\nAgent 未连接，鱼鱼保持待机；关闭第二个开关可恢复鱼鱼自己的安排。";
+            state.Text = Preferences.Render(state.Text); wake.Text = Preferences.Render(wake.Text);
         }
         select.SelectionChanged += (_, _) => { if (!refreshing && select.SelectedItem is ComboBoxItem { Tag: string id }) { Preferences.AgentHarnessId = id; ConfigureAgent(); Save(); } };
         daily.Click += (_, _) => { Preferences.AgentDailySpeech = daily.IsChecked == true; ApplySettings(); Refresh(); };
-        puppet.Click += async (_, _) => { bool on = puppet.IsChecked == true; if (on && !await Confirm(ControlTools.BehaviorControlTitle, ControlTools.PuppetWarning, "了解并开启")) { puppet.IsChecked = false; return; } SetPuppet(on); Save(); Refresh(); };
+        puppet.Click += async (_, _) => { bool on = puppet.IsChecked == true; if (on && !await Confirm(ControlTools.BehaviorControlTitle, Preferences.Render(ControlTools.PuppetWarning), "了解并开启")) { puppet.IsChecked = false; return; } SetPuppet(on); Save(); Refresh(); };
         enabled.Click += async (_, _) => {
             enabled.IsEnabled = false;
             try
             {
                 bool on = enabled.IsChecked == true;
-                if (on && !await Confirm("连接本机 Agent", ControlTools.PrivacyWarning, "了解并开启")) { enabled.IsChecked = false; return; }
+                if (on && !await Confirm("连接本机 Agent", Preferences.Render(ControlTools.PrivacyWarning), "了解并开启")) { enabled.IsChecked = false; return; }
                 if (!on) SetPuppet(false); Preferences.AgentEnabled = on;
                 if (on) InitializeMcp(); else StopMcp();
                 extra.IsVisible = on; puppet.IsChecked = Preferences.PuppetMode; Save(); Refresh();

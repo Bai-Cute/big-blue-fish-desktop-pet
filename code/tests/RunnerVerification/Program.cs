@@ -237,17 +237,19 @@ internal static class Program
             string rendered = named.Render(CompanionDialogue.DefaultCard + CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona));
             Check(rendered.Contains("鲸鲸") && rendered.Contains("前辈") && !rendered.Contains("鱼鱼") && !rendered.Contains("主人") && !rendered.Contains("{{"), "card and task rules render both names");
             Check(new CompanionPreferences { SelfName = "主人鱼" }.Render("鱼鱼") == "主人鱼", "a name containing the other legacy word is not rewritten");
+            Check(named.Render("主人，正在请 Agent 回应这次吐字测试～") == "前辈，正在请 Agent 回应这次吐字测试～" && named.Render(CompanionPreferences.BatteryPauseLabel) == "拔电时暂停鲸鲸的AI功能", "notices and settings labels use both names");
+            Check(!CompanionBrain.NewsRequest("x").Contains("主人"), "news request leaves the address to the persona card");
             using (var briefBrain =new CompanionBrain(Process.Start, TimeSpan.FromSeconds(60), newsRoll: () => 1))
             {
                 var briefs = new HashSet<string>();
                 for (int i = 0; i < 60; i++) briefs.Add((await briefBrain.AgentSpeechBrief(false, false, CancellationToken.None)).Text);
                 var brief = briefs.First();
-                Check(brief.Contains(CompanionBrain.AgentSpeechInstructions(false))
+                Check(brief.Contains(CompanionBrain.AgentSpeechInstructions(false).Replace("主人", "用户")) && !brief.Contains("主人") && !brief.Contains("鱼鱼")
                     && brief.Contains("屏幕资料结束") && !brief.Contains(CompanionDialogue.OcrObserverGuidance), "Agent brief carries scene guidance and screen material");
                 Check(!brief.Contains("鱼鱼最想说") && !brief.Contains("你是") && !brief.Contains("撒娇") && !brief.Contains("语气演示"),
                     "Agent brief leaves identity and personality to the persona card");
                 Check(briefs.Count >= 2 && briefs.All(b => b.Contains("这一回可以")), "Agent brief rolls the same random reaction hint per event");
-                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text is var weatherBrief && weatherBrief.Contains(CompanionBrain.WeatherPersona) && !weatherBrief.Contains("鱼鱼的口吻"),
+                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text is var weatherBrief && weatherBrief.Contains(CompanionBrain.WeatherPersona.Replace("主人", "用户")) && !weatherBrief.Contains("鱼鱼") && !weatherBrief.Contains("主人"),
                     "Agent weather brief uses weather guidance without the built-in self-name");
             }
             Console.WriteLine($"RESULT {checks} runner/prompt checks passed ({CompanionBrain.InputMode}); child responses are fault fixtures, not real model evaluation");

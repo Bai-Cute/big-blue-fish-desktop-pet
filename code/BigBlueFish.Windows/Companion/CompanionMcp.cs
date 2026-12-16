@@ -52,7 +52,7 @@ public partial class MainWindow
         bool publicInfo = preferences.PublicInfo;
         var material = await brain.AgentSpeechBrief(kind == "weather_request", publicInfo, token);
         if (!material.ObserveScreen) return new(material.Text);
-        if (!preferences.ForegroundEnabled) return new(material.Text + "\n本轮未启用读取前台内容，按已有情境自然关心主人。");
+        if (!preferences.ForegroundEnabled) return new(material.Text + "\n本轮未启用读取前台内容，按已有情境自然关心用户。");
         var handle = CompanionNative.ResolveSpeechForeground(CompanionNative.GetForegroundWindow(), lastExternalForeground);
         if (!allowImages)
         {
@@ -70,7 +70,7 @@ public partial class MainWindow
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 DiagnosticLog.Write(DiagnosticEvent.ScreenReadFallback, kind: "ocr", error: error);
-                return new(material.Text + "\n本轮未取得可用读屏内容，按已有情境自然关心主人。");
+                return new(material.Text + "\n本轮未取得可用读屏内容，按已有情境自然关心用户。");
             }
 #else
             try
@@ -83,7 +83,7 @@ public partial class MainWindow
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 DiagnosticLog.Write(DiagnosticEvent.ScreenReadFallback, kind: "text", error: error);
-                return new(material.Text + "\n本轮未取得可用读屏内容，按已有情境自然关心主人。");
+                return new(material.Text + "\n本轮未取得可用读屏内容，按已有情境自然关心用户。");
             }
 #endif
         }
@@ -92,8 +92,8 @@ public partial class MainWindow
             () => Task.FromResult(CompanionScreenCapture.CaptureScreen(2560)), token), token);
         var image = captured.Image;
         token.ThrowIfCancellationRequested();
-        return image == null ? new(material.Text + "\n本轮未取得有效前台截图，按已有情境自然关心主人。")
-            : new(material.Text + "\n" + (captured.FullScreen ? CompanionCaptureFallback.ScreenIdentity : "本轮附图是按桌宠前台规则取得的当前界面，用于理解主人眼前的活动。"), AgentPromptImage.FromDataUrl(image.DataUrl), "image");
+        return image == null ? new(material.Text + "\n本轮未取得有效前台截图，按已有情境自然关心用户。")
+            : new(material.Text + "\n" + (captured.FullScreen ? CompanionCaptureFallback.ScreenIdentity : "本轮附图是按桌宠前台规则取得的当前界面，用于理解用户眼前的活动。"), AgentPromptImage.FromDataUrl(image.DataUrl), "image");
     }
 
     private void ConfigureAgent()
@@ -142,7 +142,7 @@ public partial class MainWindow
             coordinator.PersonaRenderer = preferences.RenderAgentCard;
             coordinator.Notice += notice => Dispatcher.BeginInvoke(() => {
                 if (agent == coordinator && coordinator.CanDisplayNotice(notice) && !companionClosed && !exitAnimation)
-                    ShowMcpSpeech(notice.Text, false);
+                    ShowMcpSpeech(preferences.Render(notice.Text), false);
             });
         }
         if (!HarnessCatalog.All.Any(x => x.Id == preferences.AgentHarnessId)) preferences.AgentHarnessId = "codex";
@@ -178,7 +178,7 @@ public partial class MainWindow
         token.ThrowIfCancellationRequested();
         if (!preferences.AgentEnabled || AgentDailyActive) throw new InvalidOperationException("当前日常吐字由 Agent 编写；本地吐字需要关闭“把日常关心的吐字交给 Agent”。");
         if (!preferences.ModelEnabled || !brain.ModelAvailable || !brain.CanRunOnCurrentPower) throw new InvalidOperationException("本地模型未启用、尚未安装或已按供电设置暂停。");
-        if (speechRequestPending || companionClosed || exitAnimation || modelInstaller != null || hiddenByUser || fullscreenHidden) throw new InvalidOperationException("鱼鱼当前忙碌或隐藏，请稍后再触发本地吐字。");
+        if (speechRequestPending || companionClosed || exitAnimation || modelInstaller != null || hiddenByUser || fullscreenHidden) throw new InvalidOperationException("桌宠当前忙碌或隐藏，请稍后再触发本地吐字。");
         using var registration = token.Register(() => Dispatcher.BeginInvoke(() => InvalidateSpeechRequests()));
         await GenerateLocalSpeechAsync(true);
         token.ThrowIfCancellationRequested();
@@ -229,7 +229,7 @@ public partial class MainWindow
             token.ThrowIfCancellationRequested();
             if (!preferences.McpEnabled || companionClosed || exitAnimation) throw new InvalidOperationException("MCP 接口已关闭或桌宠正在退出。");
             UpdateAgentPowerPolicy();
-            if (preferences.AiPausedOnBattery && name != "get_settings") throw new InvalidOperationException("鱼鱼的 AI 功能已按供电设置暂停。");
+            if (preferences.AiPausedOnBattery && name != "get_settings") throw new InvalidOperationException("桌宠的 AI 功能已按供电设置暂停。");
             switch (name)
             {
                 case "get_settings":
@@ -315,7 +315,7 @@ public partial class MainWindow
             if (!valid) throw new ArgumentException("设置值无效：" + item.Key);
         }
         if (values.TryGetValue("PuppetMode", out var puppet) && puppet is true && !preferences.PuppetMode
-            && !await ConfirmMcp(companionSettings, ControlTools.BehaviorControlTitle, ControlTools.PuppetWarning, token)) throw new OperationCanceledException("用户取消让 Agent 安排日常关心与动作。");
+            && !await ConfirmMcp(companionSettings, ControlTools.BehaviorControlTitle, preferences.Render(ControlTools.PuppetWarning), token)) throw new OperationCanceledException("用户取消让 Agent 安排日常关心与动作。");
         token.ThrowIfCancellationRequested();
         if (!preferences.McpEnabled) throw new OperationCanceledException();
         bool oldGpu = preferences.GpuEnabled, oldModel = preferences.ModelEnabled;
@@ -368,7 +368,7 @@ public partial class MainWindow
     {
         if (!McpInputAvailable || exitAnimation || companionClosed) return false;
         if (mcpInput != null) { mcpInput.Show(); mcpInput.Activate(); return true; }
-        const string hint = "通过鱼鱼和已连接的Agent说话";
+        string hint = preferences.Render("通过鱼鱼和已连接的Agent说话");
         var blue = new SolidColorBrush(global::BigBlueFish.Windows.CompanionBubble.HairBlue);
         var text = new TextBox { AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, MaxLength = 4000,
             Height = 56, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalContentAlignment = VerticalAlignment.Top,
@@ -405,7 +405,7 @@ public partial class MainWindow
         void Send()
         {
             if (!McpInputAvailable || string.IsNullOrWhiteSpace(text.Text)) return;
-            if (agent?.Connected != true || !agent.SendUser(text.Text)) { status.Text = agent?.Detail ?? "Agent 尚未连接"; return; }
+            if (agent?.Connected != true || !agent.SendUser(text.Text)) { status.Text = preferences.Render(agent?.Detail ?? "Agent 尚未连接"); return; }
             PublishMcpInteraction("user_message", new { text = text.Text });
             chatLog.Add(true, text.Text);
             text.Clear(); status.Text = "已发送给 Agent"; text.Focus();
@@ -472,7 +472,7 @@ public partial class MainWindow
             Follow();
             if (historyView.Visibility == Visibility.Visible) FillHistory();
             send.IsEnabled = agent?.Connected == true && !string.IsNullOrWhiteSpace(text.Text);
-            if (agent?.Connected != true) status.Text = agent?.Status ?? "Agent 尚未连接";
+            if (agent?.Connected != true) status.Text = preferences.Render(agent?.Status ?? "Agent 尚未连接");
             else if (status.Text != "已发送给 Agent") status.Text = agent.Busy ? "Agent 正在处理…" : "Ctrl+Enter 发送";
         };
         clock.Start(); mcpInput = window;

@@ -79,9 +79,9 @@ static class LiveProbe
                     observedAllowImages = allowImages;
                     Console.WriteLine($"SPEECH_BRIEF kind={kind} allowImages={allowImages} supportsImages={host.SupportsImages}");
                     return Task.FromResult(allowImages
-                        ? new AgentSpeechBrief("【鱼鱼说话要求】用温柔简短的中文说一句关心主人的话，只调用一次say。【说话要求结束】\n【本轮屏幕资料】现在是测试时刻，主人正在阅读技术文档。【屏幕资料结束】",
+                        ? new AgentSpeechBrief("【桌宠说话要求】用温柔简短的中文说一句关心用户的话，只调用一次say。【说话要求结束】\n【本轮屏幕资料】现在是测试时刻，主人正在阅读技术文档。【屏幕资料结束】",
                             new("image/png", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jB9sAAAAASUVORK5CYII="), "image")
-                        : new AgentSpeechBrief("【鱼鱼说话要求】用温柔简短的中文说一句关心主人的话，只调用一次say。【说话要求结束】\n【本轮屏幕资料】现在是测试时刻，前台窗口：VS Code — 正在查看蓝色大肥鱼项目代码。【屏幕资料结束】\n当前 Agent 未启用图片输入，已改用本地文字识别提供前台内容。",
+                        : new AgentSpeechBrief("【桌宠说话要求】用温柔简短的中文说一句关心用户的话，只调用一次say。【说话要求结束】\n【本轮屏幕资料】现在是测试时刻，前台窗口：VS Code — 正在查看蓝色大肥鱼项目代码。【屏幕资料结束】\n当前 Agent 未启用图片输入，已改用本地文字识别提供前台内容。",
                             null, "ocr"));
                 };
                 host.Configure(id, new(true, true, true));

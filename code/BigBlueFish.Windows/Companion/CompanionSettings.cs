@@ -132,7 +132,7 @@ public partial class MainWindow
                 nextSpeech = DateTime.UtcNow.AddSeconds(20);
             }
         });
-        Toggle(CompanionPreferences.BatteryPauseLabel, preferences.StopModelOnBattery, v =>
+        Toggle(preferences.Render(CompanionPreferences.BatteryPauseLabel), preferences.StopModelOnBattery, v =>
         {
             preferences.StopModelOnBattery = v;
             ApplyCompanionPowerPolicy();
@@ -362,12 +362,12 @@ public partial class MainWindow
         void UpdateStatus()
         {
             freq.IsEnabled = !PuppetActive;
-            frequencyHint.Text = PuppetActive ? "日常关心的触发时机已交给 Agent，此时说话间隔不可调节。关闭接管触发后恢复使用此设置。"
-                : AgentDailyActive ? "鱼鱼仍按此间隔触发日常关心，由 Agent 编写吐字。" : "鱼鱼按此间隔触发日常关心，由本地模型编写吐字。";
+            frequencyHint.Text = preferences.Render(PuppetActive ? "日常关心的触发时机已交给 Agent，此时说话间隔不可调节。关闭接管触发后恢复使用此设置。"
+                : AgentDailyActive ? "鱼鱼仍按此间隔触发日常关心，由 Agent 编写吐字。" : "鱼鱼按此间隔触发日常关心，由本地模型编写吐字。");
             bool available = brain.ModelAvailable;
             installModel.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
             status.Text = (CompanionNative.OnAC ? "已插电" :
-                preferences.StopModelOnBattery ? "电池供电 · 鱼鱼的 AI 功能已暂停" : "电池供电 · 允许 AI 功能运行")
+                preferences.StopModelOnBattery ? preferences.Render("电池供电 · 鱼鱼的 AI 功能已暂停") : "电池供电 · 允许 AI 功能运行")
                 + "\n" + (AgentDailyActive ? "日常吐字由 Agent 编写，本地模型不自动加载。" : PuppetActive ? "Agent 决定日常关心的时机，本地模型负责吐字。\n" : "")
                 + (available ? brain.Status : "尚未安装模型")
                 + "\n推理设备：" + brain.ExecutionDevice;

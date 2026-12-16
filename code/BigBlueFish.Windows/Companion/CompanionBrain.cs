@@ -149,7 +149,7 @@ internal sealed class CompanionBrain : IDisposable
     internal static string OcrPersona => Persona + CompanionDialogue.OcrObserverGuidance;
     internal const string NewsPersona = CompanionDialogue.NewsPersona;
     internal static string NewsRequest(string context) => $"当前时间：{DateTime.Now:yyyy-MM-dd HH:mm}\n【本轮单条科技新闻资料】\n" + context
-        + "\n【新闻资料结束】\n请直接对主人说两小句：先说这条新闻最重要的事，再说一点自己的感受或对主人的关切。合起来约30–60字。";
+        + "\n【新闻资料结束】\n请直接说两小句：先说这条新闻最重要的事，再说一点自己的感受或关切。合起来约30–60字。";
 
     internal sealed record ChatMessage(string role, object content);
     // The closing one-sentence line sits last, next to the reply: without it 4B screen replies grew ~60% longer.
@@ -569,7 +569,8 @@ internal sealed class CompanionBrain : IDisposable
     }
 
     internal sealed record AgentBriefMaterial(string Text, bool ObserveScreen, string ScreenContext = "", string ReactionHint = "");
-    private static string AgentBrief(string persona, string request = "") => "【鱼鱼说话要求】\n" + persona + "\n【说话要求结束】" + (request.Length > 0 ? "\n" + request : "");
+    // Host text names the user 用户; only the persona card says what to call them.
+    private static string AgentBrief(string persona, string request = "") => "【桌宠说话要求】\n" + persona.Replace("主人", "用户") + "\n【说话要求结束】" + (request.Length > 0 ? "\n" + request : "");
     // Agents get the same task rules as the local model; their persona card arrives separately.
     internal static string AgentSpeechInstructions(bool ocrMode) => FixedSpeechInstructions(ocrMode ? OcrPersona : Persona);
     internal static string CompleteAgentScreenBrief(AgentBriefMaterial material, string? screenObservation, bool ocrMode)

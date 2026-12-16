@@ -48,8 +48,8 @@ internal sealed class CompanionPreferences
     // Legacy words become placeholders first, so a name containing the other word is never rewritten.
     internal string Render(string text) => text.Replace(DefaultSelfName, "{{自称}}").Replace(DefaultUserAddress, "{{称呼}}")
         .Replace("{{自称}}", SelfName).Replace("{{称呼}}", UserAddress);
-    /// <summary>The card as an Agent sees it: names stated up front, since host text keeps 主人 as the role word for the user.</summary>
-    internal string RenderAgentCard(string card) => $"你的自称是“{SelfName}”，称呼用户为“{UserAddress}”；宿主说明中的“主人”都指用户。\n" + Render(card);
+    /// <summary>The card as an Agent sees it: names stated up front, since host text calls the pet 桌宠 and the user 用户.</summary>
+    internal string RenderAgentCard(string card) => $"你的自称是“{SelfName}”，称呼用户为“{UserAddress}”；宿主说明中的“桌宠”指你，“用户”指{UserAddress}，说话时只用这两个名字。\n" + Render(card);
     // Old UI/animation helpers use this internal alias. Legacy MCP settings do not turn on a new CLI connection.
     [JsonIgnore] public bool McpEnabled { get => AgentEnabled; set => AgentEnabled = value; }
     public bool PuppetMode { get; set; }

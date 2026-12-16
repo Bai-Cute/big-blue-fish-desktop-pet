@@ -20,7 +20,7 @@ public partial class MainWindow
     {
         var enabled = new CheckBox { Content = "连接本机兼容的 CLI Harness", IsChecked = preferences.AgentEnabled, Margin = new(0, 12, 0, 5) };
         panel.Children.Add(enabled);
-        panel.Children.Add(ModernUI.Text("通过已安装的 Agent 与鱼鱼对话，并控制鱼鱼的行为。"));
+        panel.Children.Add(ModernUI.Text(preferences.Render("通过已安装的 Agent 与鱼鱼对话，并控制鱼鱼的行为。")));
         var extra = new StackPanel { Visibility = preferences.AgentEnabled ? Visibility.Visible : Visibility.Collapsed };
         panel.Children.Add(extra);
         extra.Children.Add(new TextBlock { Text = "选择 Harness", FontWeight = FontWeights.SemiBold, Margin = new(0, 8, 0, 8) });
@@ -49,19 +49,19 @@ public partial class MainWindow
         var actions = new WrapPanel();
         actions.Children.Add(ModernUI.Button("重新连接", () => agent?.Reconnect()));
         actions.Children.Add(ModernUI.Button("开始新对话", async () => {
-            if (await ConfirmMcp(owner, "开始新对话", "将建立新的鱼鱼对话，后续消息使用新的上下文。原对话由 Agent 自行保留。")) agent?.NewConversation();
+            if (await ConfirmMcp(owner, "开始新对话", preferences.Render("将建立新的鱼鱼对话，后续消息使用新的上下文。原对话由 Agent 自行保留。"))) agent?.NewConversation();
         }));
         actions.Children.Add(ModernUI.Button("取消当前请求", () => agent?.Cancel()));
         extra.Children.Add(actions);
         var refreshWorkspace = AddAgentWorkspaceSettings(extra, owner);
         var refreshConfiguration = AddAgentConfigurationSettings(extra, owner);
         var daily = new CheckBox { Content = ControlTools.DailySpeechLabel, IsChecked = preferences.AgentDailySpeech, Margin = new(0, 18, 0, 5) };
-        extra.Children.Add(daily); extra.Children.Add(ModernUI.Text(ControlTools.DailySpeechDescription));
+        extra.Children.Add(daily); extra.Children.Add(ModernUI.Text(preferences.Render(ControlTools.DailySpeechDescription)));
         var puppet = new CheckBox { Content = ControlTools.BehaviorControlLabel, IsChecked = preferences.PuppetMode, Margin = new(0, 10, 0, 5) };
-        extra.Children.Add(puppet); extra.Children.Add(ModernUI.Text(ControlTools.BehaviorControlDescription));
+        extra.Children.Add(puppet); extra.Children.Add(ModernUI.Text(preferences.Render(ControlTools.BehaviorControlDescription)));
         var wake = ModernUI.Text(""); extra.Children.Add(wake);
-        var chatLogAll = new CheckBox { Content = "聊天记录显示鱼鱼说过的所有话", IsChecked = preferences.ChatLogShowAll, Margin = new(0, 10, 0, 5) };
-        extra.Children.Add(chatLogAll); extra.Children.Add(ModernUI.Text("在输入框上向上滚动可查看聊天记录。默认只显示主人说的话，以及它前后鱼鱼的那一句。"));
+        var chatLogAll = new CheckBox { Content = preferences.Render("聊天记录显示鱼鱼说过的所有话"), IsChecked = preferences.ChatLogShowAll, Margin = new(0, 10, 0, 5) };
+        extra.Children.Add(chatLogAll); extra.Children.Add(ModernUI.Text(preferences.Render("在输入框上向上滚动可查看聊天记录。默认只显示主人说的话，以及它前后鱼鱼的那一句。")));
         chatLogAll.Click += (_, _) => { preferences.ChatLogShowAll = chatLogAll.IsChecked == true; SaveCompanion(); };
         var details = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray };
         extra.Children.Add(new Expander { Header = "连接详情", Content = details, Margin = new(0, 10, 0, 8) });
@@ -79,6 +79,7 @@ public partial class MainWindow
                 : preferences.PuppetMode ? "Agent 安排日常关心的时机，本地模型负责吐字。下一次关心：" + (agent?.NextWake ?? "等待 Agent 预约") : preferences.AgentDailySpeech ? "鱼鱼决定何时关心主人，Agent 编写关心的话。" : "鱼鱼按自己的节奏关心主人，日常说话使用内置模型。";
             if (preferences.AiPausedOnBattery) wake.Text = "鱼鱼的 AI 功能已按供电设置暂停，插电后恢复。";
             else if (preferences.PuppetMode && agent?.Connected != true) wake.Text += "\nAgent 未连接，鱼鱼保持待机；关闭第二个开关可恢复鱼鱼自己的安排。";
+            state.Text = preferences.Render(state.Text); description.Text = preferences.Render(description.Text); wake.Text = preferences.Render(wake.Text);
         }
         select.SelectionChanged += (_, _) => {
             if (updating || select.SelectedItem is not ComboBoxItem { Tag: string id }) return;
@@ -93,7 +94,7 @@ public partial class MainWindow
             try
             {
                 bool on = puppet.IsChecked == true;
-                if (on && !await ConfirmMcp(owner, ControlTools.BehaviorControlTitle, ControlTools.PuppetWarning)) { puppet.IsChecked = false; return; }
+                if (on && !await ConfirmMcp(owner, ControlTools.BehaviorControlTitle, preferences.Render(ControlTools.PuppetWarning))) { puppet.IsChecked = false; return; }
                 SetPuppetMode(on); SaveCompanion(); Refresh();
             }
             finally { puppet.IsEnabled = true; }
@@ -103,7 +104,7 @@ public partial class MainWindow
             try
             {
                 bool on = enabled.IsChecked == true;
-                if (on && !await ConfirmMcp(owner, "连接本机 Agent", ControlTools.PrivacyWarning)) { enabled.IsChecked = false; return; }
+                if (on && !await ConfirmMcp(owner, "连接本机 Agent", preferences.Render(ControlTools.PrivacyWarning))) { enabled.IsChecked = false; return; }
                 if (!on) SetPuppetMode(false);
                 preferences.AgentEnabled = on;
                 if (on) InitializeMcp(); else StopMcp();

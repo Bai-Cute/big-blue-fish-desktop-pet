@@ -566,6 +566,7 @@ public partial class MainWindow
     private void ShowCompanionNotice(string text, bool animate = false, bool manual = false)
     {
         if (PuppetActive && !manual) return;
+        text = preferences.Render(text);
         externalBubble = false;
         bubbleIsModelReply = false;
         bubbleUntil = DateTime.MaxValue;
@@ -617,10 +618,10 @@ public partial class MainWindow
                         companionSettings?.Close();
                         break;
                     case "bubble":
-                        ShowCompanionBubble("主人，小女仆今天也元气满满地来报到啦～");
+                        ShowCompanionBubble(preferences.Render("主人，小女仆今天也元气满满地来报到啦～"));
                         break;
                     case "bubble-next":
-                        ShowCompanionBubble("主人，下一句已经送到啦，小尾巴也跟着摇起来～");
+                        ShowCompanionBubble(preferences.Render("主人，下一句已经送到啦，小尾巴也跟着摇起来～"));
                         break;
                     case "battery":
                         CompanionNative.TestPowerOverride = false;

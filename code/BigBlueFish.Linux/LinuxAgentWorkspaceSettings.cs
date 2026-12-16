@@ -35,7 +35,7 @@ internal sealed partial class LinuxPetWindow
         buttons.Children.Add(ActionButton("新建工作区", () => {
             if (agent == null || settings == null) return;
             var current = agent; string parent = Directory.GetParent(current.Workspaces.Current)?.FullName ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            var body = new StackPanel { Spacing = 12 }; body.Children.Add(Paragraph("创建独立文件夹，并将鱼鱼切换到这里工作。"));
+            var body = new StackPanel { Spacing = 12 }; body.Children.Add(Paragraph(Preferences.Render("创建独立文件夹，并将鱼鱼切换到这里工作。")));
             var name = new TextBox { Text = "新工作区", PlaceholderText = "文件夹名称" }; body.Children.Add(name);
             var pathText = Paragraph(parent); body.Children.Add(pathText);
             var dialog = Dialog("新建工作区", body, 650, 440);
@@ -57,7 +57,7 @@ internal sealed partial class LinuxPetWindow
             if (agent == null) return; var current = agent; string expected = current.Workspaces.Current;
             await Run(async () => {
                 current.Workspaces.ValidateClear(expected);
-                if (await Confirm("清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始鱼鱼对话，并重新准备默认操作技能；人设卡保留。", "清空")) await current.ClearWorkspace(expected);
+                if (await Confirm("清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始{Preferences.SelfName}对话，并重新准备默认操作技能；人设卡保留。", "清空")) await current.ClearWorkspace(expected);
             });
         }));
         return () => { path.Text = agent?.Workspaces.Current ?? "连接后准备默认工作区。"; buttons.IsEnabled = agent != null && !operating && !agent.ChangingWorkspace; };

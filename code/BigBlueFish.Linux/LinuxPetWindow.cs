@@ -197,6 +197,7 @@ internal sealed partial class LinuxPetWindow : Window
     void ShowText(string text, bool external, bool immediate = false, bool fromModel = false)
     {
         greetingNoticeActive = false;
+        if (!external && !fromModel) text = Preferences.Render(text);
         DiagnosticLog.Write(DiagnosticEvent.BubbleShown, kind: external ? "agent" : fromModel ? "local" : "notice", chars: text.Length);
         fullText = text; textBoundaries = StringInfo.ParseCombiningCharacters(text); externalSpeech = external; modelReply = fromModel;
         typing = !immediate && textBoundaries.Length > 1; typingClock.Restart(); bubbleUntil = DateTime.MaxValue;
