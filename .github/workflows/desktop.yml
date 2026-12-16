@@ -94,7 +94,9 @@ jobs:
   mac:
     needs: policy
     if: needs.policy.outputs.mac == 'true'
-    runs-on: macos-15
+    # Cross-publish both osx-arm64 variants without depending on Apple runner capacity.
+    # Native packaging and manual Mac verification remain separate.
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -106,6 +108,7 @@ jobs:
       - run: |
           for edition in Standard Safe; do
             dotnet publish code/BigBlueFish.Mac -c Release -r osx-arm64 --self-contained true -p:CompanionEdition=$edition -p:RestoreLockedMode=true -o "$RUNNER_TEMP/$edition"
+            test -s "$RUNNER_TEMP/$edition/libcoreclr.dylib"
           done
   gate:
     name: Desktop CI

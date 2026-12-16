@@ -54,13 +54,13 @@ def main():
     files = all_files if full else set(git('diff','--no-renames','--name-only','-z',base,'HEAD')) - {''}
     regions()
     inspect(all_files)
-    patch = '' if full else subprocess.check_output(['git','diff','--no-renames','-U0',base,'HEAD','--','*.cs','*.csproj','*.ps1','*.py','*.sh']).decode(errors='replace')
+    patch = '' if full else subprocess.check_output(['git','diff','--no-renames','-U0',base,'HEAD','--','*.cs','*.csproj','*.ps1','*.py','*.sh',':!tools/CiChecks.py']).decode(errors='replace')
     added = '\n'.join(line[1:] for line in patch.splitlines() if line.startswith('+') and not line.startswith('+++'))
     def matches(pattern):
         return any(re.search(pattern, f, re.I) for f in files)
     rules = {
         '对外文档': matches(r'^(README.md|CHANGELOG.md|LICENSE|release/|\.github/CONTRIBUTING.md)'),
-        '依赖或锁文件': matches(r'lock.json$') or 'PackageReference' in added,
+        '依赖或锁文件': matches(r'lock.json$') or bool(re.search(r'<PackageReference\s', added)),
         'macOS 专属文件，需要安排真机验证': matches(r'BigBlueFish.Mac/|macos'),
         '工作流、测试或审查规则': matches(r'^(.github/workflows/|.githooks/|code/tests/|tools/(Check|Verify|Ci))'),
         '项目版本': 'Version.props' in files,
