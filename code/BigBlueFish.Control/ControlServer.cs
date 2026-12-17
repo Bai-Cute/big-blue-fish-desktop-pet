@@ -153,7 +153,7 @@ public sealed class ControlServer : IDisposable
                 var version = args.TryGetProperty("protocolVersion", out var requested) && requested.GetString() == "2025-03-26" ? "2025-03-26" : "2025-11-25";
                 Result(id, new { protocolVersion = version, capabilities = new { tools = new { listChanged = false }, logging = new { }, resources = new { subscribe = true, listChanged = false } },
                     serverInfo = new { name = "BigBlueFish", version = typeof(ControlServer).Assembly.GetName().Version!.ToString(3) },
-                    instructions = "蓝色大肥鱼内部控制工具。使用big-blue-fish技能；完整指南可调用get_operation_guide。让鱼鱼说话使用say或say_next，普通Agent文字不会进入气泡。先读get_settings和工具schema，动作名称取自list_actions。预约唤醒由鱼鱼计时执行。修改设置不会打开或激活设置窗口。提线木偶模式在连接中断后保持。工具成功表示提交操作，不表示主人已读或动画完成。" });
+                    instructions = "蓝色大肥鱼内部控制工具。使用big-blue-fish技能；完整指南可调用get_operation_guide。让桌宠说话使用say或say_next，普通Agent文字不会进入气泡。先读get_settings和工具schema，动作名称取自list_actions。预约唤醒由桌宠计时执行。修改设置不会打开或激活设置窗口。提线木偶模式在连接中断后保持。工具成功表示提交操作，不表示用户已读或动画完成。" });
                 return Task.CompletedTask;
             }
             if (method == "ping") { Result(id, new { }); return Task.CompletedTask; }

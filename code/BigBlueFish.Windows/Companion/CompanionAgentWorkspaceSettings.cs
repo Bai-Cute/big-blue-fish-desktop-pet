@@ -40,7 +40,7 @@ public partial class MainWindow
             if (agent == null) return;
             var coordinator = agent;
             string parent = Directory.GetParent(coordinator.Workspaces.Current)?.FullName ?? Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
-            var dialog = new ModernWindow("新建工作区", "新建工作区", "创建独立文件夹，并将鱼鱼切换到这里工作。", 650, 440) { Owner = owner };
+            var dialog = new ModernWindow("新建工作区", "新建工作区", preferences.Render("创建独立文件夹，并将鱼鱼切换到这里工作。"), 650, 440) { Owner = owner };
             var name = new TextBox { Text = "新工作区", Margin = new(0, 8, 0, 12) };
             var location = ModernUI.Text(parent);
             dialog.Body.Children.Add(ModernUI.Text("文件夹名称")); dialog.Body.Children.Add(name);
@@ -65,7 +65,7 @@ public partial class MainWindow
             var coordinator = agent; string expected = coordinator.Workspaces.Current;
             await Run(async () => {
                 coordinator.Workspaces.ValidateClear(expected);
-                if (await ConfirmMcp(owner, "清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始鱼鱼对话，并重新准备默认操作技能与人设。", accept: "清空"))
+                if (await ConfirmMcp(owner, "清空工作区", $"将删除以下工作区内的全部文件和子文件夹：\n\n{expected}\n\n清空后重新开始{preferences.SelfName}对话，并重新准备默认操作技能；人设卡保留。", accept: "清空"))
                     await coordinator.ClearWorkspace(expected);
             });
         }));

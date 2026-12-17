@@ -375,7 +375,7 @@ internal static partial class Program
             var nonImageBrief=(Task<BigBlueFish.Agent.AgentSpeechBrief>)Invoke(w,"BuildAgentSpeechBrief","speech_test",false,System.Threading.CancellationToken.None)!;
             Wait(()=>nonImageBrief.IsCompleted,15,"host finishes non-image screen fallback preparation");
             var degradedBrief=nonImageBrief.GetAwaiter().GetResult();
-            Check(degradedBrief.Image==null&&degradedBrief.Text.Contains("【鱼鱼说话要求】"),"non-image Agent brief omits image block cleanly");
+            Check(degradedBrief.Image==null&&degradedBrief.Text.Contains("【桌宠说话要求】"),"non-image Agent brief omits image block cleanly");
             Set(prefs,"ForegroundEnabled",false);
             var noScreen=(Task<BigBlueFish.Agent.AgentSpeechBrief>)Invoke(w,"BuildAgentSpeechBrief","speech_test",true,System.Threading.CancellationToken.None)!;
             Wait(()=>noScreen.IsCompleted,5,"disabled screen preparation completes");

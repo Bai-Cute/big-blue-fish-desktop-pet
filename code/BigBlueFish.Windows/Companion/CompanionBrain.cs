@@ -48,6 +48,18 @@ internal sealed class CompanionBrain : IDisposable
     internal bool UseGpu { get; set; } = true;
     internal bool StopOnBattery { get; set; } = true;
     internal string WeatherRegionCode { get; set; } = CompanionRegions.DefaultCode;
+    /// <summary>Fills the card's name placeholders; the host passes its preferences' Render.</summary>
+    internal CompanionPreferences Names { get; set; } = new();
+    internal string SpeechPrefix(string task)
+    {
+        bool screen = task == Persona || task == OcrPersona;
+        if (Names.CustomPersona)
+            return Names.RenderCustom(CompanionDialogue.Card()) + "\n" + Names.Render(screen ? FixedSpeechInstructions(task) : task);
+        if (!screen) return Names.Render(task == WeatherPersona ? BuiltInDialogue.WeatherPersona : BuiltInDialogue.NewsPersona);
+        return Names.Render(BuiltInDialogue.Voice + BuiltInDialogue.SceneGuidance + BuiltInDialogue.ScreenReadingGuidance
+            + (task == OcrPersona ? BuiltInDialogue.OcrObserverGuidance : "") + "\n本次只说最想说的那一小句，一个自然的小反应就好。\n");
+    }
+    private string Reaction() => Names.CustomPersona ? "" : BuiltInDialogue.ReactionHint();
     internal bool CanRunOnCurrentPower => !StopOnBattery || CompanionNative.OnAC;
     private DateTime nextModelCheck;
     private bool modelAvailable;
@@ -138,24 +150,25 @@ internal sealed class CompanionBrain : IDisposable
 
     internal const string WeatherPersona = CompanionDialogue.WeatherPersona;
     internal static string WeatherRequest(string context) => "本轮天气资料：\n" + context;
-    internal const string BasePersona = CompanionDialogue.Voice;
     internal const string SceneGuidance = CompanionDialogue.SceneGuidance;
-    internal const string Persona = BasePersona + SceneGuidance + CompanionDialogue.ScreenReadingGuidance;
+    // Task rules only; CompleteRequest puts the persona card in front of them.
+    internal const string Persona = SceneGuidance + CompanionDialogue.ScreenReadingGuidance;
     private static string ScreenRequest(string context) => "【本轮屏幕资料】\n" + context + "\n【屏幕资料结束】";
     internal static string SpeechRequest(string context) => ScreenRequest(context);
     internal static string OcrSpeechRequest(string context) => ScreenRequest(context);
     internal static string OcrPersona => Persona + CompanionDialogue.OcrObserverGuidance;
     internal const string NewsPersona = CompanionDialogue.NewsPersona;
     internal static string NewsRequest(string context) => $"当前时间：{DateTime.Now:yyyy-MM-dd HH:mm}\n【本轮单条科技新闻资料】\n" + context
-        + "\n【新闻资料结束】\n请直接对主人说两小句：先说这条新闻最重要的事，再说一点自己的感受或对主人的关切。合起来约30–60字。";
+        + "\n【新闻资料结束】\n请直接说两小句：先说这条新闻最重要的事，再说一点自己的感受或关切。合起来约30–60字。";
 
     internal sealed record ChatMessage(string role, object content);
-    internal static string FixedSpeechInstructions(string persona) => persona
-        + "\n本次只说鱼鱼最想说的那一小句，一个自然可爱的小反应就好。\n";
+    // The closing one-sentence line sits last, next to the reply: without it 4B screen replies grew ~60% longer.
+    internal static string FixedSpeechInstructions(string persona) => persona + CompanionDialogue.SpeechRule
+        + "\n本次只说最想说的那一小句，一个自然的小反应就好。\n";
     internal static ChatMessage[] BuildMessages(string persona, string request, CompanionWindowImage? image = null)
     {
         if (persona == Persona || persona == OcrPersona)
-            persona = FixedSpeechInstructions(persona) + CompanionDialogue.ReactionHint();
+            persona = FixedSpeechInstructions(persona);
         object content = image == null ? request : new object[]
         {
             new { type = "image_url", image_url = new { url = image.DataUrl } },
@@ -381,7 +394,8 @@ internal sealed class CompanionBrain : IDisposable
         // Qwen's recurrent state can only rewind to a saved checkpoint. A short
         // fixed-prefix prefill creates one before the variable reaction and OCR,
         // without storing any user's screen data or generating a visible reply.
-        string prefix = FixedSpeechInstructions(InputMode == "OCR" ? OcrPersona : Persona);
+        // Same card and rendering as CompleteRequest, so the IndexOf below finds the prefix the model actually sees.
+        string prefix = SpeechPrefix(InputMode == "OCR" ? OcrPersona : Persona);
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
         limit.CancelAfter(TimeSpan.FromSeconds(8));
         var prefillToken = limit.Token;
@@ -389,7 +403,7 @@ internal sealed class CompanionBrain : IDisposable
         {
             using var template = await local.PostAsJsonAsync($"http://127.0.0.1:{port}/apply-template", new
             {
-                messages = new[] { new ChatMessage("system", prefix + CompanionDialogue.ReactionHint()), new ChatMessage("user", "") },
+                messages = new[] { new ChatMessage("system", prefix + Reaction()), new ChatMessage("user", "") },
                 chat_template_kwargs = new { enable_thinking = false }
             }, prefillToken);
             template.EnsureSuccessStatusCode();
@@ -466,7 +480,7 @@ internal sealed class CompanionBrain : IDisposable
 
     private async Task<string> CompleteRequest(string persona, string request, double temperature, CancellationToken token, CompanionWindowImage? image = null, Action<string>? onPartial = null)
     {
-        var messages = BuildMessages(persona, request, image);
+        var messages = BuildMessages(SpeechPrefix(persona) + (persona == Persona || persona == OcrPersona ? Reaction() : ""), request, image);
         LastTimings = null;
         var payload = new
         {
@@ -564,11 +578,14 @@ internal sealed class CompanionBrain : IDisposable
     }
 
     internal sealed record AgentBriefMaterial(string Text, bool ObserveScreen, string ScreenContext = "", string ReactionHint = "");
-    private static string AgentBrief(string persona, string request = "") => "【鱼鱼说话要求】\n" + persona + "\n【说话要求结束】" + (request.Length > 0 ? "\n" + request : "");
+    // Host text names the user 用户; only the persona card says what to call them.
+    private static string AgentBrief(string persona, string request = "") => "【桌宠说话要求】\n" + persona.Replace("主人", "用户") + "\n【说话要求结束】" + (request.Length > 0 ? "\n" + request : "");
+    // Agents get the same task rules as the local model; their persona card arrives separately.
+    internal static string AgentSpeechInstructions(bool ocrMode) => FixedSpeechInstructions(ocrMode ? OcrPersona : Persona);
     internal static string CompleteAgentScreenBrief(AgentBriefMaterial material, string? screenObservation, bool ocrMode)
     {
         if (!material.ObserveScreen || string.IsNullOrWhiteSpace(screenObservation)) return material.Text;
-        return AgentBrief(FixedSpeechInstructions(ocrMode ? OcrPersona : Persona) + material.ReactionHint,
+        return AgentBrief(AgentSpeechInstructions(ocrMode) + material.ReactionHint,
             SpeechRequest(material.ScreenContext + "\n" + screenObservation));
     }
     internal async Task<AgentBriefMaterial> AgentSpeechBrief(bool weatherRequest, bool usePublic, CancellationToken token)
@@ -580,9 +597,9 @@ internal sealed class CompanionBrain : IDisposable
         if (news != null) { DiagnosticLog.Write(DiagnosticEvent.AgentMaterials, kind: "news"); lastNewsTitle = news.Title; return new(AgentBrief(NewsPersona, NewsRequest(news.Context)), false); }
         string context = $"现在是{DateTime.Now:yyyy年M月d日 HH:mm}。";
         if (usePublic && Random.Shared.NextDouble() < .15) context += "\n" + WeatherContext();
-        string hint = CompanionDialogue.ReactionHint();
+        string hint = Reaction();
         DiagnosticLog.Write(DiagnosticEvent.AgentMaterials, kind: "persona");
-        return new(AgentBrief(FixedSpeechInstructions(Persona) + hint, SpeechRequest(context)), true, context, hint);
+        return new(AgentBrief(AgentSpeechInstructions(false) + hint, SpeechRequest(context)), true, context, hint);
     }
 
     internal async Task<string> Generate(bool usePublic, bool useForeground, IntPtr foregroundHandle = default, Action<string>? onPartial = null)

@@ -121,13 +121,13 @@ internal sealed partial class LinuxPetWindow
                 choices.Children.Add(card);
             }
 #endif
-            Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
+                Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
             Slider("文字气泡大小（%）", Preferences.BubbleScale * 100, 50, 200, value => { Preferences.BubbleScale = value / 100; MoveBubble(); }, 5);
             Toggle("开机启动", StartupEnabled, SetStartup); Toggle("全屏时自动隐藏桌宠", Preferences.HideOnFullscreen, value => { Preferences.HideOnFullscreen = value; ApplySettings(); });
             Select("气泡驻留时间", CompanionPreferences.BubbleDurationLabels, Preferences.BubbleDurationIndex, value => { Preferences.BubbleDurationIndex = value; ResetDwell(); });
         }
         void Model() {
-            Title("模型与信息"); Toggle("启用本地大模型", Preferences.ModelEnabled, value => { Preferences.ModelEnabled = value; ApplySettings(); });
+            Title("模型与供电"); Toggle("启用本地大模型", Preferences.ModelEnabled, value => { Preferences.ModelEnabled = value; ApplySettings(); });
 #if COMPANION_MAC
             Toggle("使用 GPU 加速", Preferences.GpuEnabled, value => { Preferences.GpuEnabled = value; ApplySettings(); });
 #endif
@@ -137,7 +137,51 @@ internal sealed partial class LinuxPetWindow
             deviceClock.Tick += (_, _) => UpdateDevice();
             deviceStatus.AttachedToVisualTree += (_, _) => { UpdateDevice(); deviceClock.Start(); };
             deviceStatus.DetachedFromVisualTree += (_, _) => deviceClock.Stop();
-            Toggle(CompanionPreferences.BatteryPauseLabel, Preferences.StopModelOnBattery, value => { Preferences.StopModelOnBattery = value; ApplySettings(); });
+            Toggle(Preferences.Render(CompanionPreferences.BatteryPauseLabel), Preferences.StopModelOnBattery, value => { Preferences.StopModelOnBattery = value; ApplySettings(); });
+        }
+        void Speech() {
+            Title("说话与天气");
+            var custom = new ToggleSwitch { IsChecked = Preferences.CustomPersona, OnContent = "使用自定义人设卡", OffContent = "使用自定义人设卡" };
+            custom.IsCheckedChanged += (_, _) => { Preferences.CustomPersona = custom.IsChecked == true; ApplySettings(); Save(); };
+            body.Children.Add(custom);
+            body.Children.Add(Paragraph("关闭时使用鱼鱼的内置人设。可在这里查看并启用旧卡。开启后，内置模型和 Agent 共用自定义人设卡。两种人设的 Agent 对话相互独立，工作区不变。"));
+            void NameBox(string label, string value, Action<string> set) {
+                body.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 4, 0, 4) });
+                var box = new TextBox { Text = value, MaxLength = 8, Width = 180, HorizontalAlignment = HorizontalAlignment.Left };
+                box.LostFocus += (_, _) => ApplySettings();
+                box.TextChanged += (_, _) => { set(box.Text ?? ""); Save(); }; body.Children.Add(box);
+            }
+            NameBox("自称", Preferences.SelfName, v => Preferences.SelfName = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultSelfName));
+            NameBox("称呼", Preferences.UserAddress, v => Preferences.UserAddress = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultUserAddress));
+            body.Children.Add(Paragraph("人设卡、问候和告别里的 {{自称}}、{{称呼}} 会换成这两个名字；留空恢复“鱼鱼”“主人”。"));
+            body.Children.Add(ActionButton("编辑人设卡", () => {
+#if !COMPANION_SAFE
+                agent?.Skills.Install(); // adopts an older per-Agent card before showing the shared one
+#endif
+                string path = CompanionDialogue.CardPath;
+                var editor = new TextBox { Text = File.Exists(path) ? File.ReadAllText(path) : CompanionDialogue.DefaultCard, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 254 };
+                var content = new StackPanel { Spacing = 15 }; content.Children.Add(Paragraph("本地模型和 Agent 共用这张人设卡：只写身份、性格和语气演示，说话规则由桌宠补上。名字写作 {{自称}}、{{称呼}}。本地模型建议不超过 1000 字，越长回复越慢；关闭开关会保留已编辑的卡。")); content.Children.Add(editor);
+                var restart = new CheckBox { Content = "保存后开始新的自定义人设对话" };
+#if !COMPANION_SAFE
+                content.Children.Add(restart);
+#endif
+                content.Children.Add(ActionButton("恢复默认卡", () => editor.Text = CompanionDialogue.DefaultCard));
+
+                var window = Dialog("人设卡", content, 700, 560);
+                var error = Paragraph("");
+                content.Children.Add(ActionButton("保存", () => {
+                    try
+                    {
+                        CompanionDialogue.SaveCard(editor.Text ?? "");
+                        if (restart.IsChecked == true) Preferences.CustomConversation = System.Guid.NewGuid().ToString("N");
+                        Save();
+                        if (Preferences.CustomPersona) ApplySettings();
+                        window.Close();
+                    }
+                    // The card may be locked by an Agent or antivirus; keep the dialog open so the edit is not lost.
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { error.Text = "保存失败：" + e.Message; }
+                })); content.Children.Add(error); window.Show(settings!);
+            }));
             Toggle("联网获取天气和科技新闻", Preferences.PublicInfo, value => Preferences.PublicInfo = value);
             Toggle("感知当前前台应用", Preferences.ForegroundEnabled, value => Preferences.ForegroundEnabled = value);
 #if !COMPANION_SAFE
@@ -146,7 +190,7 @@ internal sealed partial class LinuxPetWindow
             body.Children.Add(ActionButton(brain.ModelAvailable ? "管理本地模型" : "安装模型", async () => await InstallModel()));
             var frequency = Select("自动说话间隔", CompanionPreferences.SpeechRanges.Select(r => $"{r.Min}–{r.Max} 分钟").ToArray(), Preferences.SpeechRangeIndex, value => { Preferences.SpeechMinMinutes = CompanionPreferences.SpeechRanges[value].Min; nextSpeech = DateTime.UtcNow.Add(Preferences.NextSpeechDelay(random)); });
             frequency.IsEnabled = !Puppet;
-            body.Children.Add(Paragraph(Puppet ? "日常关心的触发时机已交给 Agent，此时说话间隔不可调节。关闭接管触发后恢复使用此设置。" : AgentDailyActive ? "鱼鱼按此间隔触发日常关心，由 Agent 编写吐字。" : "鱼鱼按此间隔触发日常关心，由本地模型编写吐字。"));
+            body.Children.Add(Paragraph(Preferences.Render(Puppet ? "日常关心的触发时机已交给 Agent，此时说话间隔不可调节。关闭接管触发后恢复使用此设置。" : AgentDailyActive ? "鱼鱼按此间隔触发日常关心，由 Agent 编写吐字。" : "鱼鱼按此间隔触发日常关心，由本地模型编写吐字。")));
             body.Children.Add(new TextBlock { Text = "天气地区", Margin = new Thickness(0,12,0,4) });
             var regions = new StackPanel { Spacing = 8 }; body.Children.Add(regions);
             var country = new ComboBox { HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = CompanionRegions.Countries.Select(c => c.Name).ToArray() };
@@ -212,7 +256,7 @@ internal sealed partial class LinuxPetWindow
         }
         navigation.Children.Add(ActionButton("陪伴与外观", () => Navigate(General)));
 #endif
-        navigation.Children.Add(ActionButton("模型与信息", () => Navigate(Model))); navigation.Children.Add(ActionButton("动作与作息", () => Navigate(Animation)));
+        navigation.Children.Add(ActionButton("说话与天气", () => Navigate(Speech))); navigation.Children.Add(ActionButton("模型与供电", () => Navigate(Model))); navigation.Children.Add(ActionButton("动作与作息", () => Navigate(Animation)));
 #if !COMPANION_SAFE
         void Agent() { Title("连接 Agent"); BuildAgentSettings(body); }
         navigation.Children.Add(ActionButton("连接 Agent", () => Navigate(Agent)));

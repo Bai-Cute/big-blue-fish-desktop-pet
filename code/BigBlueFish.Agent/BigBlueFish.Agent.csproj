@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Context/index.mjs" LogicalName="fish-context.mjs" />
+    <EmbeddedResource Include="Context/package.json" LogicalName="fish-context.json" />
     <EmbeddedResource Include="Skills/SKILL.md" />
     <EmbeddedResource Include="Skills/persona.md" />
   </ItemGroup>

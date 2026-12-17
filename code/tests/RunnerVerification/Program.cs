@@ -77,7 +77,7 @@ internal static class Program
 #if COMPANION_OCR
             if (args[0] == "--persona-screen") return await PersonaVerification.ActualScreen(args[1], args[2]);
 #endif
-            if (args[0] == "--persona-trial") return await PersonaVerification.Run(args[1], args[2], args[3]);
+            if (args[0] == "--persona-trial") return await PersonaVerification.Run(args[1], args[2], args[3], args.Length > 4 ? args[4] : null);
             if (args[0] == "--weather-cache") return await WeatherCacheVerification.Run(args[1], args.Contains("--live"));
             string root = Path.GetFullPath(args[0]);
             Directory.CreateDirectory(root);
@@ -115,6 +115,7 @@ internal static class Program
             using (var fixture = new BinaryWriter(File.Create("models/Qwen3.5-4B-heretic-Q4_K_M.gguf")))
             { fixture.Write(0x46554747u); fixture.Write(3u); fixture.Write(1ul); fixture.Write(1ul); }
             var modePath = Path.Combine(root, "runner-mode.txt");
+            var confirmed = new HashSet<int>();
             var children = new List<int>();
             var launches = new List<string[]>();
             Process? Start(ProcessStartInfo original)
@@ -129,6 +130,7 @@ internal static class Program
                     original.ArgumentList.Add(Assembly.GetExecutingAssembly().Location);
                 foreach (var value in new[] { "--fake-runner", port, modePath, gpu ? "gpu" : "cpu" }) original.ArgumentList.Add(value);
                 var process = Process.Start(original)!;
+                confirmed.Remove(process.Id);
                 children.Add(process.Id);
                 return process;
             }
@@ -136,10 +138,18 @@ internal static class Program
             using var brain = new CompanionBrain(Start, TimeSpan.FromSeconds(5), weatherClient, gpuDevices: _ => Task.FromResult("Vulkan0: verification GPU (16384 MiB, 15000 MiB free)"), runtimeDirectory: Path.Combine(root, "runtime")) { StopOnBattery = false };
             async Task Ensure(CancellationToken token = default) =>
                 await (Task)typeof(CompanionBrain).GetMethod("EnsureRunner", BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(brain, [token])!;
-            static bool Exited(int pid)
+            // The OS may recycle a PID after an earlier check already confirmed termination.
+            bool Exited(int pid)
             {
-                try { using var process = Process.GetProcessById(pid); return process.HasExited || process.WaitForExit(3000); }
-                catch (ArgumentException) { return true; }
+                if (confirmed.Contains(pid)) return true;
+                try
+                {
+                    using var process = Process.GetProcessById(pid);
+                    if (!process.HasExited && !process.WaitForExit(3000)) return false;
+                }
+                catch (ArgumentException) { }
+                confirmed.Add(pid);
+                return true;
             }
 
             File.WriteAllText(modePath, "loading");
@@ -218,8 +228,9 @@ internal static class Program
             Check(request.Contains(content) && request.Contains("屏幕资料结束"), "SpeechRequest preserves current screen content as delimited data");
             var ocr = CompanionBrain.OcrSpeechRequest("我：明天中午一起吃火锅，十二点见。");
             Check(ocr.Contains("明天中午一起吃火锅") && !ocr.Contains("你是"), "OCR user message preserves chat topic without persona instructions");
-            var messages = CompanionBrain.BuildMessages(CompanionBrain.OcrPersona, ocr);
-            Check(((string)messages[0].content).StartsWith(CompanionBrain.FixedSpeechInstructions(CompanionBrain.OcrPersona), StringComparison.Ordinal),
+            string prefix = brain.SpeechPrefix(CompanionBrain.OcrPersona);
+            var messages = CompanionBrain.BuildMessages(prefix + BuiltInDialogue.ReactionHint(), ocr);
+            Check(((string)messages[0].content).StartsWith(prefix, StringComparison.Ordinal),
                 "fixed production instructions precede variable reaction and screen data");
             Check(messages.Length == 2 && messages[0].role == "system" && messages[1].role == "user", "production messages preserve standard system/user roles");
             Check(((string)messages[0].content).Contains("聊天正文") && ((string)messages[0].content).Contains("这一回可以") && (string)messages[1].content == ocr,
@@ -227,15 +238,46 @@ internal static class Program
             Check(CompanionBrain.BuildMessages(CompanionBrain.Persona, request, new CompanionWindowImage("data:image/jpeg;base64,AA==", 1, 1))[1].content is object[] { Length: 2 },
                 "vision content keeps image and screen text in the user role");
             Check(CompanionBrain.Persona.Contains("当前活动") && CompanionBrain.Persona.Contains("桌面、新标签页、主页"), "Persona matches current content and entry-screen behavior");
-            using (var briefBrain = new CompanionBrain(Process.Start, TimeSpan.FromSeconds(60), newsRoll: () => 1))
+            Check(CompanionPreferences.NormalizeName("  鲸鲸\n ", "鱼鱼") == "鲸鲸" && CompanionPreferences.NormalizeName(" ", "鱼鱼") == "鱼鱼"
+                && CompanionPreferences.NormalizeName("一二三四五六七八九", "鱼鱼") == "一二三四五六七八", "names are trimmed, defaulted and capped");
+            foreach (var task in new[] { CompanionBrain.FixedSpeechInstructions(CompanionBrain.OcrPersona), CompanionBrain.WeatherPersona, CompanionBrain.NewsPersona })
+                Check(!task.Contains("鱼鱼") && !task.Contains("你是") && !task.Contains("撒娇") && !task.Contains("可爱"), "task rules carry no identity or personality");
+            Check(CompanionDialogue.DefaultCard.Contains("{{自称}}") && CompanionDialogue.DefaultCard.Contains("语气演示") && !CompanionDialogue.DefaultCard.Contains("鱼鱼"),
+                "shipped card is the local voice with name placeholders");
+            var named = new CompanionPreferences { SelfName = "鲸鲸", UserAddress = "前辈" };
+            string rendered = named.Render(CompanionDialogue.DefaultCard + CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona));
+            Check(rendered.Contains("鲸鲸") && rendered.Contains("前辈") && !rendered.Contains("鱼鱼") && !rendered.Contains("主人") && !rendered.Contains("{{"), "card and task rules render both names");
+            Check(new CompanionPreferences { SelfName = "主人鱼" }.Render("鱼鱼") == "主人鱼", "a name containing the other legacy word is not rewritten");
+            Check(named.Render("主人，正在请 Agent 回应这次吐字测试～") == "前辈，正在请 Agent 回应这次吐字测试～" && named.Render(CompanionPreferences.BatteryPauseLabel) == "拔电时暂停鲸鲸的AI功能", "notices and settings labels use both names");
+            Check(!CompanionBrain.NewsRequest("x").Contains("主人"), "news request leaves the address to the persona card");
+            using (var briefBrain =new CompanionBrain(Process.Start, TimeSpan.FromSeconds(60), newsRoll: () => 1))
             {
+                briefBrain.Names = named;
+                Check(briefBrain.SpeechPrefix(CompanionBrain.OcrPersona).Contains("鲸鲸") && briefBrain.SpeechPrefix(CompanionBrain.Persona).Contains("前辈"), "built-in voice supports both names");
+                Check(named.ContextLimit == 262144, "context limit default");
+                named.SetContextLimit(65536); named.AgentHarnessId = "dsh-desktop";
+                Check(named.ContextLimit == 262144, "context independent per harness");
+                named.CustomPersona = true;
+                CompanionDialogue.SaveCard("{{自称}}是一名沉稳的领航员，称呼对方为{{称呼}}。");
+                foreach (string task in new[] { CompanionBrain.Persona, CompanionBrain.OcrPersona, CompanionBrain.NewsPersona, CompanionBrain.WeatherPersona })
+                {
+                    string prompt = briefBrain.SpeechPrefix(task);
+                    Check(prompt.Contains("鲸鲸是一名沉稳的领航员") && prompt.Contains("前辈")
+                        && !prompt.Contains("语气演示") && !prompt.Contains("女仆"), "custom voice excludes built-in examples in every task");
+                }
+                Check((await briefBrain.AgentSpeechBrief(false, false, CancellationToken.None)).ReactionHint == "", "custom persona has no random reaction");
+                named.CustomPersona = false;
+                Check(!briefBrain.SpeechPrefix(CompanionBrain.Persona).Contains("领航员") && CompanionDialogue.Card().Contains("领航员"), "disabling persona preserves card but never sends it");
                 var briefs = new HashSet<string>();
                 for (int i = 0; i < 60; i++) briefs.Add((await briefBrain.AgentSpeechBrief(false, false, CancellationToken.None)).Text);
                 var brief = briefs.First();
-                Check(brief.Contains(CompanionBrain.FixedSpeechInstructions(CompanionBrain.Persona))
-                    && brief.Contains("屏幕资料结束") && !brief.Contains(CompanionDialogue.OcrObserverGuidance), "Agent brief carries the local fixed persona and screen material");
+                Check(brief.Contains(CompanionBrain.AgentSpeechInstructions(false).Replace("主人", "用户")) && !brief.Contains("主人") && !brief.Contains("鱼鱼")
+                    && brief.Contains("屏幕资料结束") && !brief.Contains(CompanionDialogue.OcrObserverGuidance), "Agent brief carries scene guidance and screen material");
+                Check(!brief.Contains("鱼鱼最想说") && !brief.Contains("你是") && !brief.Contains("撒娇") && !brief.Contains("语气演示"),
+                    "Agent brief leaves identity and personality to the persona card");
                 Check(briefs.Count >= 2 && briefs.All(b => b.Contains("这一回可以")), "Agent brief rolls the same random reaction hint per event");
-                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text.Contains(CompanionBrain.WeatherPersona), "Agent weather brief uses the weather persona");
+                Check((await briefBrain.AgentSpeechBrief(true, false, CancellationToken.None)).Text is var weatherBrief && weatherBrief.Contains(CompanionBrain.WeatherPersona.Replace("主人", "用户")) && !weatherBrief.Contains("鱼鱼") && !weatherBrief.Contains("主人"),
+                    "Agent weather brief uses weather guidance without the built-in self-name");
             }
             Console.WriteLine($"RESULT {checks} runner/prompt checks passed ({CompanionBrain.InputMode}); child responses are fault fixtures, not real model evaluation");
             return 0;

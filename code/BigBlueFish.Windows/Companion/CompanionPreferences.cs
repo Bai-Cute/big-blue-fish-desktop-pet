@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -31,10 +32,31 @@ internal sealed class CompanionPreferences
     public bool CheckUpdatesOnStartup { get; set; } = true;
     public bool AgentEnabled { get; set; }
     public string AgentHarnessId { get; set; } = "codex";
+    public bool CustomPersona { get; set; }
+    public string CustomConversation { get; set; } = "custom";
+    public System.Collections.Generic.Dictionary<string, int> AgentContextLimits { get; set; } = new();
+    internal int ContextLimit => AgentContextLimits?.TryGetValue(AgentHarnessId, out int limit) == true && limit > 0 ? limit : 262144;
+    internal void SetContextLimit(int limit) => (AgentContextLimits ??= new())[AgentHarnessId] = limit;
+    internal string RenderCustom(string card) => $"你的自称是“{SelfName}”，称呼用户为“{UserAddress}”。\n"
+        + card.Replace("{{自称}}", SelfName).Replace("{{称呼}}", UserAddress);
     public bool AgentDailySpeech { get; set; }
     public bool AgentRespondToClick { get; set; }
     public bool AgentRespondToDrag { get; set; }
     public bool ChatLogShowAll { get; set; }
+    /// <summary>How the pet calls itself and the user; fills {{自称}}/{{称呼}} and the legacy 鱼鱼/主人 in the card and greetings.</summary>
+    public string SelfName { get; set; } = DefaultSelfName;
+    public string UserAddress { get; set; } = DefaultUserAddress;
+    internal const string DefaultSelfName = "鱼鱼", DefaultUserAddress = "主人";
+    internal static string NormalizeName(string? name, string fallback)
+    {
+        string value = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return value.Length == 0 ? fallback : value.Length > 8 ? value[..8] : value;
+    }
+    // Legacy words become placeholders first, so a name containing the other word is never rewritten.
+    internal string Render(string text) => text.Replace(DefaultSelfName, "{{自称}}").Replace(DefaultUserAddress, "{{称呼}}")
+        .Replace("{{自称}}", SelfName).Replace("{{称呼}}", UserAddress);
+    /// <summary>The card as an Agent sees it: names stated up front, since host text calls the pet 桌宠 and the user 用户.</summary>
+    internal string RenderAgentCard(string card) => $"你的自称是“{SelfName}”，称呼用户为“{UserAddress}”；宿主说明中的“桌宠”指你，“用户”指{UserAddress}，说话时只用这两个名字。\n" + (CustomPersona ? card.Replace("{{自称}}", SelfName).Replace("{{称呼}}", UserAddress) : Render(card));
     // Old UI/animation helpers use this internal alias. Legacy MCP settings do not turn on a new CLI connection.
     [JsonIgnore] public bool McpEnabled { get => AgentEnabled; set => AgentEnabled = value; }
     public bool PuppetMode { get; set; }
@@ -129,6 +151,8 @@ internal sealed class CompanionPreferences
                     s.SpeechMinMinutes = NormalizeSpeechMinimum(s.SpeechMinMinutes);
                     s.BubbleDurationIndex = Math.Clamp(s.BubbleDurationIndex, 0, BubbleDurations.Length - 1);
                     s.WeatherRegionCode = CompanionRegions.District(s.WeatherRegionCode).Code;
+                    s.SelfName = NormalizeName(s.SelfName, DefaultSelfName);
+                    s.UserAddress = NormalizeName(s.UserAddress, DefaultUserAddress);
                     return s;
                 }
             }

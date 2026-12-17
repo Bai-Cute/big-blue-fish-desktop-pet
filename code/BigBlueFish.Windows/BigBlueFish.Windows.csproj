@@ -33,6 +33,7 @@
     <Resource Include="Res/Cursor/PalmGrab.cur" />
     <None Update="BigBlueFish.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="assets/fish/**/*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../BigBlueFish.Agent/Skills/persona.md" LogicalName="persona.md" />
     <EmbeddedResource Include="assets/regions/china-regions.json" />
     <EmbeddedResource Include="assets/regions/us-regions.json" />
     <EmbeddedResource Include="assets/regions/world-regions.json" />

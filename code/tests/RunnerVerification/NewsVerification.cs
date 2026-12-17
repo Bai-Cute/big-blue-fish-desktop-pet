@@ -125,14 +125,14 @@ internal static class NewsVerification
                     task.GetAwaiter().GetResult();
                     string text = ((TextBlock)Field(window, "bubbleText")).Text;
                     Console.WriteLine("REAL NEWS " + text);
-                    Check(text.StartsWith("主人") && brain.Status == "本地模型就绪", "actual news reaches bubble and addresses owner");
+                    Check(text.Length > 0 && brain.Status == "本地模型就绪", "actual news reaches bubble");
                     Check(text.EnumerateRunes().Count() <= 80 && !text.EndsWith("…"), "actual news remains within a small bubble without ellipsis truncation");
                     Check(!ring.Running && !ring.HasAnimatedProperties, "completion releases all loading animation clocks");
                     var request = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "model-request.json")));
                     var payload = request.RootElement;
                     var system = payload.GetProperty("messages")[0].GetProperty("content").GetString();
                     string context = payload.GetProperty("messages")[1].GetProperty("content").GetString()!;
-                    Check(system == CompanionBrain.NewsPersona && !context.Contains("屏幕资料") && context.Contains("新闻摘要"), "actual model request contains only independent news instructions and current RSS facts");
+                    Check(system == BuiltInDialogue.NewsPersona && !context.Contains("屏幕资料") && context.Contains("新闻摘要"), "actual model request is built-in news rules, with current RSS facts");
                     Check(payload.GetProperty("temperature").GetDouble() == .35 && payload.GetProperty("max_tokens").GetInt32() == 160,
                         "actual news request uses factual generation settings and compact output budget");
                     records.Add(new { context, text, firstMilliseconds = first, totalMilliseconds = watch.Elapsed.TotalMilliseconds });

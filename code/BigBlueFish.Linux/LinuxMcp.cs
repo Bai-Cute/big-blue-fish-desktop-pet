@@ -35,7 +35,7 @@ internal sealed partial class LinuxPetWindow
         bool publicInfo = Preferences.PublicInfo;
         var material = await brain.AgentSpeechBrief(kind == "weather_request", publicInfo, token);
         if (!material.ObserveScreen) return new(material.Text);
-        if (!Preferences.ForegroundEnabled) return new(material.Text + "\n本轮未启用读取前台内容，按已有情境自然关心主人。");
+        if (!Preferences.ForegroundEnabled) return new(material.Text + "\n本轮未启用读取前台内容，按已有情境自然关心用户。");
         var handle = CompanionNative.ResolveForeground(CompanionNative.GetForegroundWindow(), lastForeground);
         if (!allowImages)
         {
@@ -52,7 +52,7 @@ internal sealed partial class LinuxPetWindow
             catch (Exception error) when (error is not OperationCanceledException)
             {
                 DiagnosticLog.Write(DiagnosticEvent.ScreenReadFallback, kind: "ocr", error: error);
-                return new(material.Text + "\n本轮未取得可用读屏内容，按已有情境自然关心主人。");
+                return new(material.Text + "\n本轮未取得可用读屏内容，按已有情境自然关心用户。");
             }
         }
         try
@@ -62,13 +62,15 @@ internal sealed partial class LinuxPetWindow
                 async () => await LinuxCapture.CaptureAsync(handle, 2560, true, token), token);
             var image = captured.Image;
             token.ThrowIfCancellationRequested();
-            if (image == null) return new(material.Text + "\n本轮未取得有效截图，按已有情境自然关心主人。");
-            return new(material.Text + "\n" + (captured.FullScreen ? CompanionCaptureFallback.ScreenIdentity : "本轮附图是按桌宠前台规则取得的当前界面，用于理解主人眼前的活动。"), AgentPromptImage.FromDataUrl(image.DataUrl), "image");
+            if (image == null) return new(material.Text + "\n本轮未取得有效截图，按已有情境自然关心用户。");
+            return new(material.Text + "\n" + (captured.FullScreen ? CompanionCaptureFallback.ScreenIdentity : "本轮附图是按桌宠前台规则取得的当前界面，用于理解用户眼前的活动。"), AgentPromptImage.FromDataUrl(image.DataUrl), "image");
         }
-        catch (IOException) { return new(material.Text + "\n本轮未取得有效前台截图，按已有情境自然关心主人。"); }
+        catch (IOException) { return new(material.Text + "\n本轮未取得有效前台截图，按已有情境自然关心用户。"); }
     }
 
-    void ConfigureAgent() { UpdateAgentPowerPolicy(); agent?.Configure(Preferences.AgentHarnessId, new(Preferences.AgentEnabled, Preferences.PuppetMode, Preferences.AgentDailySpeech)); if (!AgentDailyActive) nextWarmup = DateTime.MinValue; }
+    void ConfigureAgent() { UpdateAgentPowerPolicy(); agent?.Configure(Preferences.AgentHarnessId, new(Preferences.AgentEnabled, Preferences.PuppetMode, Preferences.AgentDailySpeech),
+            Preferences.CustomPersona ? null : BuiltInDialogue.Voice, Preferences.CustomPersona ? Preferences.CustomConversation : null,
+            Preferences.ContextLimit, Preferences.SelfName + "\n" + Preferences.UserAddress + (Preferences.CustomPersona ? "\n" + CompanionDialogue.Card() : "")); if (!AgentDailyActive) nextWarmup = DateTime.MinValue; }
     bool agentPowerPaused;
     void UpdateAgentPowerPolicy()
     {
@@ -99,9 +101,9 @@ internal sealed partial class LinuxPetWindow
         {
             var coordinator = new AgentCoordinator(Path.Combine(Environment.CurrentDirectory, "agent"), Path.Combine(AppContext.BaseDirectory, "BigBlueFish.Mcp"), agentPipe, RequestAgentPermission,
                 App.Args.Contains("--test-mode") ? Path.Combine(Environment.CurrentDirectory, "agent-test-workspace") : null);
-            agent = coordinator;
+            agent = coordinator; coordinator.PersonaRenderer = Preferences.RenderAgentCard;
             coordinator.Notice += notice => Dispatcher.UIThread.Post(() => {
-                if (agent == coordinator && coordinator.CanDisplayNotice(notice)) SayExternal(notice.Text);
+                if (agent == coordinator && coordinator.CanDisplayNotice(notice)) SayExternal(Preferences.Render(notice.Text));
             });
         }
         if (!HarnessCatalog.All.Any(x => x.Id == Preferences.AgentHarnessId)) Preferences.AgentHarnessId = "codex";
@@ -130,7 +132,7 @@ internal sealed partial class LinuxPetWindow
         token.ThrowIfCancellationRequested();
         if (!Preferences.AgentEnabled || AgentDailyActive) throw new InvalidOperationException("本地吐字需要连接 Agent 并关闭 AgentDailySpeech。");
         if (!Preferences.ModelEnabled || !brain.ModelAvailable || !brain.CanRunOnCurrentPower) throw new InvalidOperationException("本地模型未启用、尚未安装或已按供电设置暂停。");
-        if (generating || closed || phase == "Exit" || modelInstalling || hidden || fullscreenHidden) throw new InvalidOperationException("鱼鱼当前忙碌或隐藏，请稍后再触发本地吐字。");
+        if (generating || closed || phase == "Exit" || modelInstalling || hidden || fullscreenHidden) throw new InvalidOperationException("桌宠当前忙碌或隐藏，请稍后再触发本地吐字。");
         using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { speechVersion++; brain.CancelGeneration(); }));
         await Speak(false, true); token.ThrowIfCancellationRequested();
     }
@@ -145,7 +147,7 @@ internal sealed partial class LinuxPetWindow
             token.ThrowIfCancellationRequested();
             if (closed || phase == "Exit" || !Preferences.McpEnabled) throw new InvalidOperationException("MCP 接口已关闭或桌宠正在退出。");
             UpdateAgentPowerPolicy();
-            if (Preferences.AiPausedOnBattery && name != "get_settings") throw new InvalidOperationException("鱼鱼的 AI 功能已按供电设置暂停。");
+            if (Preferences.AiPausedOnBattery && name != "get_settings") throw new InvalidOperationException("桌宠的 AI 功能已按供电设置暂停。");
             switch (name)
             {
                 case "get_settings": return ControlTools.Text(new { settings = CurrentSettings(), state = new { visible = IsVisible, hiddenByUser = hidden, fullscreenHidden, action = currentAction, animationPhase = phase, queuedActions = externalActions.ToArray(), queuedSpeech = nextExternalText, connections = mcpServer?.Connections ?? 0, inputOpen = mcpInput?.IsVisible == true, inputAvailable = McpInputAvailable, agentConnected = agent?.Connected == true, agentStatus = agent?.Status, agentSession = agent?.SessionId, nextWake = agent?.NextWake, modelAvailable = brain.ModelAvailable, modelBusy = brain.Busy, modelStatus = brain.Status } });
@@ -199,7 +201,7 @@ internal sealed partial class LinuxPetWindow
             if (!valid) throw new ArgumentException("设置值无效：" + item.Key);
         }
         if (values.TryGetValue("PuppetMode", out var puppet) && puppet is true && !Preferences.PuppetMode
-            && !await Confirm(ControlTools.BehaviorControlTitle, ControlTools.PuppetWarning, "了解并开启", token)) throw new OperationCanceledException("用户取消让 Agent 安排日常关心与动作。");
+            && !await Confirm(ControlTools.BehaviorControlTitle, Preferences.Render(ControlTools.PuppetWarning), "了解并开启", token)) throw new OperationCanceledException("用户取消让 Agent 安排日常关心与动作。");
         token.ThrowIfCancellationRequested(); if (!Preferences.McpEnabled) throw new OperationCanceledException();
         foreach (var item in values)
             if (item.Key == "StartupEnabled") SetStartup((bool)item.Value!);
@@ -217,7 +219,7 @@ internal sealed partial class LinuxPetWindow
     {
         if (!McpInputAvailable || closed || phase == "Exit") return false;
         if (mcpInput != null) { mcpInput.Show(this); mcpInput.Activate(); return true; }
-        const string hint = "通过鱼鱼和已连接的Agent说话";
+        string hint = Preferences.Render("通过鱼鱼和已连接的Agent说话");
         var text = new TextBox { AcceptsReturn = true, TextWrapping = Avalonia.Media.TextWrapping.Wrap, MaxLength = 4000,
             Height = 56, Padding = new Thickness(0, 2, 22, 0), FontSize = 14, Foreground = Hair,
             Background = Avalonia.Media.Brushes.Transparent, BorderThickness = new Thickness(0), PlaceholderText = hint };
@@ -272,7 +274,7 @@ internal sealed partial class LinuxPetWindow
             if (!Preferences.McpEnabled || !Preferences.McpChatEnabled) { dialog.Close(); return; }
             Follow();
             send.IsEnabled = agent?.Connected == true && !string.IsNullOrWhiteSpace(text.Text);
-            if (agent?.Connected != true) status.Text = agent?.Status ?? "Agent 尚未连接";
+            if (agent?.Connected != true) status.Text = Preferences.Render(agent?.Status ?? "Agent 尚未连接");
             else if (status.Text != "已发送给 Agent") status.Text = agent.Busy ? "Agent 正在处理…" : "Ctrl+Enter 发送";
         };
         mcpInput = dialog; dialog.Closed += (_,_) => { clock.Stop(); PositionChanged -= moved; PropertyChanged -= changed; mcpInput = null; }; dialog.Opened += (_,_) => { text.Focus(); send.IsEnabled = false; };

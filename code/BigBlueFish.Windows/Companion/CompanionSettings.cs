@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using BigBlueFish.Deployment;
 
 namespace BigBlueFish.Windows;
 public partial class MainWindow
@@ -131,7 +132,7 @@ public partial class MainWindow
                 nextSpeech = DateTime.UtcNow.AddSeconds(20);
             }
         });
-        Toggle(CompanionPreferences.BatteryPauseLabel, preferences.StopModelOnBattery, v =>
+        Toggle(preferences.Render(CompanionPreferences.BatteryPauseLabel), preferences.StopModelOnBattery, v =>
         {
             preferences.StopModelOnBattery = v;
             ApplyCompanionPowerPolicy();
@@ -206,6 +207,37 @@ public partial class MainWindow
         Toggle("开机自动启动", StartupEnabled(), SetCompanionStartup);
         Toggle("启动时检查更新", preferences.CheckUpdatesOnStartup, v => preferences.CheckUpdatesOnStartup = v);
         p = pages[1];
+        void PersonaChanged()
+        {
+#if !COMPANION_SAFE
+            ConfigureAgent();
+#endif
+            InvalidateSpeechRequests(true);
+        }
+        Toggle("使用自定义人设卡", preferences.CustomPersona, value => { preferences.CustomPersona = value; PersonaChanged(); });
+        Hint("关闭时使用鱼鱼的内置人设。开启后，内置模型和 Agent 共用一张人设卡。两种人设各自保留对话，共用工作区。");
+        var names = new Grid { Margin = new Thickness(0, 0, 0, 8) };
+        names.ColumnDefinitions.Add(new ColumnDefinition());
+        names.ColumnDefinitions.Add(new ColumnDefinition());
+        p.Children.Add(names);
+        void NameBox(int column, string label, string value, Action<string> set)
+        {
+            var field = new StackPanel { Margin = column == 0 ? new Thickness(0, 0, 5, 0) : new Thickness(5, 0, 0, 0) };
+            Grid.SetColumn(field, column);
+            names.Children.Add(field);
+            field.Children.Add(new TextBlock { Text = label, Foreground = new SolidColorBrush(Color.FromRgb(49, 64, 94)), Margin = new Thickness(0, 0, 0, 5) });
+            var box = new TextBox { Text = value, MaxLength = 8, Style = (Style)w.FindResource("SettingsInput") };
+            System.Windows.Automation.AutomationProperties.SetName(box, label);
+            box.LostFocus += (_, _) => PersonaChanged();
+            box.TextChanged += (_, _) => { set(box.Text); SaveCompanion(); };
+            field.Children.Add(box);
+        }
+        NameBox(0, "自称", preferences.SelfName, v => preferences.SelfName = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultSelfName));
+        NameBox(1, "称呼", preferences.UserAddress, v => preferences.UserAddress = CompanionPreferences.NormalizeName(v, CompanionPreferences.DefaultUserAddress));
+        Hint("留空恢复“鱼鱼”和“主人”。人设卡中的 {{自称}}、{{称呼}} 会自动换成这两个名字。");
+        var personaButton = new Button { Content = "编辑人设卡", HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 0, 14) };
+        personaButton.Click += (_, _) => EditPersona(w);
+        p.Children.Add(personaButton);
         Toggle("自动获取天气和科技新闻", preferences.PublicInfo, v => preferences.PublicInfo = v);
         Toggle("感知当前应用", preferences.ForegroundEnabled, v => preferences.ForegroundEnabled = v);
 #if !COMPANION_SAFE
@@ -348,12 +380,12 @@ public partial class MainWindow
         void UpdateStatus()
         {
             freq.IsEnabled = !PuppetActive;
-            frequencyHint.Text = PuppetActive ? "日常关心的触发时机已交给 Agent，此时说话间隔不可调节。关闭接管触发后恢复使用此设置。"
-                : AgentDailyActive ? "鱼鱼仍按此间隔触发日常关心，由 Agent 编写吐字。" : "鱼鱼按此间隔触发日常关心，由本地模型编写吐字。";
+            frequencyHint.Text = preferences.Render(PuppetActive ? "日常关心的触发时机已交给 Agent，此时说话间隔不可调节。关闭接管触发后恢复使用此设置。"
+                : AgentDailyActive ? "鱼鱼仍按此间隔触发日常关心，由 Agent 编写吐字。" : "鱼鱼按此间隔触发日常关心，由本地模型编写吐字。");
             bool available = brain.ModelAvailable;
             installModel.Visibility = available ? Visibility.Collapsed : Visibility.Visible;
             status.Text = (CompanionNative.OnAC ? "已插电" :
-                preferences.StopModelOnBattery ? "电池供电 · 鱼鱼的 AI 功能已暂停" : "电池供电 · 允许 AI 功能运行")
+                preferences.StopModelOnBattery ? preferences.Render("电池供电 · 鱼鱼的 AI 功能已暂停") : "电池供电 · 允许 AI 功能运行")
                 + "\n" + (AgentDailyActive ? "日常吐字由 Agent 编写，本地模型不自动加载。" : PuppetActive ? "Agent 决定日常关心的时机，本地模型负责吐字。\n" : "")
                 + (available ? brain.Status : "尚未安装模型")
                 + "\n推理设备：" + brain.ExecutionDevice;
@@ -405,6 +437,40 @@ public partial class MainWindow
         }));
     }
 
+    private void EditPersona(Window owner)
+    {
+#if !COMPANION_SAFE
+        agent?.Skills.Install(); // adopts an older per-Agent card before showing the shared one
+#endif
+        string path = CompanionDialogue.CardPath;
+        var dialog = new ModernWindow("人设卡", "人设卡", "本地模型和 Agent 共用这张人设卡：只写身份、性格和语气演示，说话规则由桌宠补上。名字写作 {{自称}}、{{称呼}}。本地模型建议不超过 1000 字，越长回复越慢；关闭开关会保留已编辑的卡。", 700, 620) { Owner = owner };
+        var editor = new TextBox { Text = System.IO.File.Exists(path) ? System.IO.File.ReadAllText(path) : CompanionDialogue.DefaultCard, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Height = 254, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var error = ModernUI.Text("");
+        dialog.Body.Children.Add(editor);
+        var restart = new CheckBox { Content = "保存后开始新的自定义人设对话" };
+#if !COMPANION_SAFE
+        dialog.Body.Children.Add(restart);
+#endif
+        dialog.Body.Children.Add(ModernUI.Button("恢复默认卡", () => editor.Text = CompanionDialogue.DefaultCard));
+         dialog.Body.Children.Add(error);
+        dialog.Actions.Children.Add(ModernUI.Button("保存", () =>
+        {
+            try
+            {
+                CompanionDialogue.SaveCard(editor.Text ?? "");
+                if (restart.IsChecked == true) preferences.CustomConversation = System.Guid.NewGuid().ToString("N");
+                SaveCompanion();
+#if !COMPANION_SAFE
+                if (preferences.CustomPersona) ConfigureAgent();
+#endif
+                if (preferences.CustomPersona) InvalidateSpeechRequests(true);
+                dialog.Close();
+            }
+            // The card may be locked by an Agent or antivirus; keep the dialog open so the edit is not lost.
+            catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { error.Text = "保存失败：" + e.Message; }
+        }, true));
+        dialog.Actions.Children.Add(ModernUI.Button("取消", dialog.Close)); dialog.Show();
+    }
     private void ActivateCompanionSettings(Window window)
     {
         if (window.WindowState == WindowState.Minimized)

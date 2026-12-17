@@ -4,4 +4,5 @@
     <ProjectReference Include="../../BigBlueFish.Agent/BigBlueFish.Agent.csproj" />
     <ProjectReference Include="../../BigBlueFish.Control/BigBlueFish.Control.csproj" />
   </ItemGroup>
+  <ItemGroup><None Include="legacy-default-persona.md" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>
