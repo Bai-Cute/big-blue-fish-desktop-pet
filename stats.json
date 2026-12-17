@@ -1,7 +1,7 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 118911,
-  "windowsStandardDownloads": 75530,
+  "totalDownloads": 119185,
+  "windowsStandardDownloads": 75746,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
@@ -12,8 +12,8 @@
   "latestRelease": {
     "id": 473338216,
     "tag": "v1.1.7",
-    "downloads": 6981,
-    "windowsStandardDownloads": 4997,
+    "downloads": 7173,
+    "windowsStandardDownloads": 5150,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
   },
   "latestWindowsStandard": {
@@ -124,7 +124,7 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15177,
+      "downloads": 15178,
       "windowsStandardDownloads": 9747,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
@@ -166,29 +166,29 @@
     {
       "id": 473338216,
       "tag": "v1.1.7",
-      "downloads": 6981,
-      "windowsStandardDownloads": 4997,
+      "downloads": 7173,
+      "windowsStandardDownloads": 5150,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
     },
     {
       "id": 485149186,
       "tag": "v1.2.0-preview.1",
-      "downloads": 74,
-      "windowsStandardDownloads": 70,
+      "downloads": 78,
+      "windowsStandardDownloads": 74,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0-preview.1"
     },
     {
       "id": 486126741,
       "tag": "v1.2.0-preview.2",
-      "downloads": 63,
-      "windowsStandardDownloads": 62,
+      "downloads": 140,
+      "windowsStandardDownloads": 121,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0-preview.2"
     }
   ],
-  "stars": 435,
+  "stars": 436,
   "license": "Apache-2.0",
-  "repositoryBytes": 2163012608,
+  "repositoryBytes": 2163015680,
   "openIssues": 1,
   "allIssues": 24,
-  "updatedAt": "2026-12-17T13:33:57+00:00"
+  "updatedAt": "2026-12-17T22:19:55+00:00"
 }
