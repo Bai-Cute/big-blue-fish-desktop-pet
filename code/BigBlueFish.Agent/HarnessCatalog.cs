@@ -46,7 +46,15 @@ public static class HarnessCatalog
 
     public static string? FindExecutable(string command, string? path = null)
     {
-        if (Path.IsPathRooted(command)) return File.Exists(command) ? Path.GetFullPath(command) : null;
+        if (Path.IsPathRooted(command))
+        {
+            if (File.Exists(command)) return Path.GetFullPath(command);
+            // Windows resolves extensionless paths via PATHEXT; mirror that for absolute commands.
+            if (OperatingSystem.IsWindows())
+                foreach (var suffix in new[] { ".exe", ".cmd", ".bat", ".ps1" })
+                    if (File.Exists(command + suffix)) return Path.GetFullPath(command + suffix);
+            return null;
+        }
         var suffixes = OperatingSystem.IsWindows() ? new[] { ".exe", ".cmd", ".bat", ".ps1", "" } : [""];
         string search = path ?? HarnessEnvironment.SearchPath;
         if (path == null && OperatingSystem.IsWindows())
@@ -84,18 +92,23 @@ public static class AgentProcess
             foreach (var x in new[] { "-NoProfile", "-NonInteractive", "-File", executable }.Concat(args)) start.ArgumentList.Add(x);
         }
         else if (OperatingSystem.IsWindows() && new[] { ".cmd", ".bat" }.Contains(Path.GetExtension(executable).ToLowerInvariant()))
-        {
-            // npm shims normally delegate directly to a Node entry point; bypass cmd quoting when possible.
-            var text = File.ReadAllText(executable);
-            var match = System.Text.RegularExpressions.Regex.Match(text, "\"%dp0%[\\\\/](?<script>[^\"]+\\.([cm]?js))\"");
-            var node = HarnessCatalog.FindExecutable("node");
-            if (match.Success && node != null)
             {
-                start.FileName = node;
-                start.ArgumentList.Add(Path.Combine(Path.GetDirectoryName(executable)!, match.Groups["script"].Value.Replace('\\', Path.DirectorySeparatorChar)));
-                foreach (var x in args) start.ArgumentList.Add(x);
-            }
-            else
+                // npm shims normally delegate directly to a Node entry point; bypass cmd quoting when possible.
+                var text = File.ReadAllText(executable);
+                // Match only the node-invocation form (node "%~dp0\..\x.js" or "%~dp0\node.exe" "%~dp0\..\x.js"),
+                // so launchers that merely pass a .js as an argument (e.g. dsh.cmd) are not mistaken for shims.
+                var match = System.Text.RegularExpressions.Regex.Match(text,
+                    @"(?:node\.exe""|node)\s+""%~dp0[\\/](?<script>[^""]+\.([cm]?js))""");
+                var node = HarnessCatalog.FindExecutable("node");
+                if (match.Success && node != null)
+                {
+                    start.FileName = node;
+                    // The captured script is relative to %~dp0 and may contain ".."; normalize it.
+                    start.ArgumentList.Add(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(executable)!,
+                        match.Groups["script"].Value.Replace('\\', Path.DirectorySeparatorChar))));
+                    foreach (var x in args) start.ArgumentList.Add(x);
+                }
+                else
             {
                 // Only fixed adapter arguments and local paths enter this shell. User messages always use stdin JSON.
                 static string Quote(string value)
