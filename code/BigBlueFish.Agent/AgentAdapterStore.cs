@@ -37,11 +37,28 @@ public sealed class AgentAdapterStore(string root)
         var start = AgentProcess.StartInfo(npm, ["install", "--prefix", folder, "--no-audit", "--no-fund", "--save-exact", "--registry", "https://registry.npmjs.org", "--cache", Path.Combine(root, "adapter-cache"), harness.AdapterPackage], folder);
         using var process = Process.Start(start) ?? throw new IOException("无法启动适配器安装。");
         using var ownership = new ProcessOwnership(process);
-        var stdout = process.StandardOutput.ReadToEndAsync(token); var stderr = process.StandardError.ReadToEndAsync(token);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token); deadline.CancelAfter(TimeSpan.FromMinutes(5));
-        try { await process.WaitForExitAsync(deadline.Token); }
-        catch { try { process.Kill(true); } catch (Exception) { } throw; }
-        await stdout; string error = await stderr;
+        // Read with the deadline too: a grandchild can keep the pipes open after npm itself exits.
+        var stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
+        var stderr = process.StandardError.ReadToEndAsync(deadline.Token);
+        string error;
+        try
+        {
+            await process.WaitForExitAsync(deadline.Token);
+            // Bound the pipe drains so a lingering descendant cannot hang the connect path forever.
+            _ = await stdout.WaitAsync(deadline.Token);
+            error = await stderr.WaitAsync(deadline.Token);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !token.IsCancellationRequested)
+        {
+            try { process.Kill(true); } catch (Exception) { }
+            throw new TimeoutException("ACP 适配器安装超时。");
+        }
+        catch
+        {
+            try { process.Kill(true); } catch (Exception) { }
+            throw;
+        }
         if (process.ExitCode != 0 || !File.Exists(command)) throw new IOException("ACP 适配器安装失败。请检查 npm 网络连接。" + error[^Math.Min(500, error.Length)..]);
         AtomicText.Write(receipt, harness.AdapterPackage);
         return (command, []);
