@@ -24,10 +24,13 @@ public sealed class AcpConnection : IAsyncDisposable
     private readonly ProcessOwnership ownership;
     private readonly bool terminalAuthentication;
     public JsonElement Capabilities { get; private set; }
-    public bool SupportsImages => Capabilities.TryGetProperty("promptCapabilities", out var prompt)
+    public bool SupportsImages => Capabilities.ValueKind == JsonValueKind.Object
+        && Capabilities.TryGetProperty("promptCapabilities", out var prompt)
+        && prompt.ValueKind == JsonValueKind.Object
         && prompt.TryGetProperty("image", out var image) && image.ValueKind == JsonValueKind.True;
     /// <summary>ACP sessionCapabilities.systemPrompt: an object (even {}) means session/new, load and resume accept systemPrompt in append mode.</summary>
-    public bool SupportsSystemPrompt => Capabilities.TryGetProperty("sessionCapabilities", out var session)
+    public bool SupportsSystemPrompt => Capabilities.ValueKind == JsonValueKind.Object
+        && Capabilities.TryGetProperty("sessionCapabilities", out var session)
         && session.ValueKind == JsonValueKind.Object && session.TryGetProperty("systemPrompt", out var prompt) && prompt.ValueKind == JsonValueKind.Object;
     public AgentAuthenticationMethod[] AuthenticationMethods { get; private set; } = [];
     public string AgentName { get; private set; } = "Agent";
@@ -57,7 +60,9 @@ public sealed class AcpConnection : IAsyncDisposable
                 session = new { configOptions = new { boolean = new { } } } } }, token, TimeSpan.FromSeconds(45));
         if (!result.TryGetProperty("protocolVersion", out var version) || version.GetInt32() != 1)
             throw new IOException("Agent 未协商可用的 ACP v1 协议。");
-        Capabilities = result.TryGetProperty("agentCapabilities", out var c) ? c.Clone() : JsonSerializer.SerializeToElement(new { });
+        // A malformed/non-object agentCapabilities is unknown capability, not a connection failure.
+        Capabilities = result.TryGetProperty("agentCapabilities", out var c) && c.ValueKind == JsonValueKind.Object
+            ? c.Clone() : JsonSerializer.SerializeToElement(new { });
         AuthenticationMethods = AgentAuthenticationMethod.Parse(result, terminalAuthentication);
         if (result.TryGetProperty("agentInfo", out var info))
         {
@@ -151,12 +156,20 @@ public sealed class AcpConnection : IAsyncDisposable
                     }
                     else if (msg.TryGetProperty("id", out var id) && pending.TryGetValue(id.ToString(), out var completion))
                     {
-                        if (msg.TryGetProperty("error", out var error)) completion.TrySetException(new AcpException(error));
-                        else if (msg.TryGetProperty("result", out var result))
+                        try
                         {
-                            if (result.ValueKind == JsonValueKind.Object && (result.TryGetProperty("configOptions", out _) || result.TryGetProperty("modes", out _) || result.TryGetProperty("models", out _)))
-                                SessionStateReceived?.Invoke(result);
-                            completion.TrySetResult(result.Clone());
+                            if (msg.TryGetProperty("error", out var error)) completion.TrySetException(new AcpException(error));
+                            else if (msg.TryGetProperty("result", out var result))
+                            {
+                                if (result.ValueKind == JsonValueKind.Object && (result.TryGetProperty("configOptions", out _) || result.TryGetProperty("modes", out _) || result.TryGetProperty("models", out _)))
+                                    SessionStateReceived?.Invoke(result);
+                                completion.TrySetResult(result.Clone());
+                            }
+                        }
+                        catch (Exception e)
+                        {
+                            // A single malformed response fails its own request; never tear down the whole connection.
+                            completion.TrySetException(e);
                         }
                     }
                 }
@@ -240,10 +253,17 @@ public sealed class AcpException : IOException
         || ProtocolMessage.Contains("login required", StringComparison.OrdinalIgnoreCase)
         || ProtocolMessage.Contains("not logged in", StringComparison.OrdinalIgnoreCase);
     public AcpException(JsonElement error) : base(Describe(error))
-    { Code = error.TryGetProperty("code", out var c) && c.TryGetInt32(out var n) ? n : -32603; ProtocolMessage = error.TryGetProperty("message", out var m) ? m.GetString() ?? "" : ""; ErrorData = error.TryGetProperty("data", out var data) ? data.Clone() : default; }
+    {
+        bool isObject = error.ValueKind == JsonValueKind.Object;
+        Code = isObject && error.TryGetProperty("code", out var c) && c.TryGetInt32(out var n) ? n : -32603;
+        ProtocolMessage = isObject && error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "" : "";
+        ErrorData = isObject && error.TryGetProperty("data", out var data) ? data.Clone() : default;
+    }
     private static string Describe(JsonElement error)
     {
-        string message = error.TryGetProperty("message", out var m) ? m.GetString() ?? "ACP error" : "ACP error";
+        if (error.ValueKind != JsonValueKind.Object)
+            return error.ValueKind is JsonValueKind.Undefined or JsonValueKind.Null ? "ACP error" : "ACP error: " + error.GetRawText();
+        string message = error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "ACP error" : "ACP error";
         if (error.TryGetProperty("data", out var data) && data.ValueKind != JsonValueKind.Null)
         {
             string details = data.ValueKind == JsonValueKind.String ? data.GetString() ?? "" : data.GetRawText();
