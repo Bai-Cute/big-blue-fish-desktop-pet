@@ -14,7 +14,8 @@ public sealed class AgentWakeups
     {
         path = Path.Combine(root, "wakeups.json");
         try { jobs = JsonSerializer.Deserialize<List<AgentWakeup>>(File.ReadAllText(path)) ?? []; }
-        catch (Exception e) when (e is IOException or JsonException) { jobs = []; }
+        // A permissions failure must degrade to an empty schedule, not abort Agent startup.
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException or System.Security.SecurityException) { jobs = []; }
     }
     public AgentWakeup Schedule(string harness, string session, string purpose, int delaySeconds, int? repeatSeconds, string? id, DateTimeOffset now)
     {
