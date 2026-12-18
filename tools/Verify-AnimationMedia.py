@@ -6,8 +6,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 FISH = ROOT / 'code/BigBlueFish.Windows/assets/fish'
-# Remove entries as the four reviewed placeholders are replaced.
-PENDING = {name + '.webm' for name in ('点击回应-挠痒咯咯笑', '整体换装试色', '悠闲哼歌', '原地重力下蹲压缩')}
+SPECIAL = {'入睡.webm', '熟睡.webm', '起床.webm'}
 
 
 def verify(path, compat):
@@ -35,9 +34,7 @@ def main(changed):
             raise ValueError(name)
     work = []
     for outfit in ('', 'winter'):
-        expected = files - PENDING if outfit else files
-        if '待机呼吸休闲.webm' not in expected or not PENDING <= files:
-            raise ValueError('Invalid placeholder list or idle fallback')
+        expected = files | SPECIAL | {'常服转冬装.webm' if outfit else '冬装转常服.webm'}
         for variant in ('', 'compat'):
             directory = FISH / outfit / variant
             found = {p.name for p in directory.glob('*.webm')}

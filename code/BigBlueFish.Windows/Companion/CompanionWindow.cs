@@ -455,7 +455,7 @@ public partial class MainWindow
         {
             dragged = true;
             PublishMcpInteraction("drag_start", new { Left, Top });
-            if (!PuppetActive) PlayCompanion("drag");
+            if (!sleeping && animationPhase is not ("ChangeOutfit" or "Wake") && !PuppetActive) PlayCompanion("drag");
         }
 
         if (dragged)
@@ -593,7 +593,8 @@ public partial class MainWindow
         if (companionClosed || exitAnimation)
             return;
         if (gap > 30 || gap < -1) RecoverCompanionSession();
-        if (preferences.PublicInfo) brain.RefreshWeather();
+        UpdateRoutine();
+        if (!sleeping && preferences.PublicInfo) brain.RefreshWeather();
         if (App.Args.Contains("--test-mode") && now > diagnosticAt)
         {
             diagnosticAt = now.AddSeconds(1);
@@ -698,7 +699,7 @@ public partial class MainWindow
                 InvalidateSpeechRequests(true);
             ClearCompanionModelReply();
         }
-        else if (!AgentDailyActive && modelInstaller == null && preferences.ModelEnabled && brain.ModelAvailable && !speechRequestPending && !brain.Busy && brain.RunnerPid == null && now >= nextWarmup)
+        else if (!sleeping && !AgentDailyActive && modelInstaller == null && preferences.ModelEnabled && brain.ModelAvailable && !speechRequestPending && !brain.Busy && brain.RunnerPid == null && now >= nextWarmup)
         {
             nextWarmup = now.AddMinutes(2);
             _ = brain.WarmUp();
@@ -710,7 +711,7 @@ public partial class MainWindow
             return;
         if (bubble.Visibility == Visibility.Visible && now > bubbleUntil)
         { DiagnosticLog.Write(DiagnosticEvent.BubbleClosed, state: "expired"); bubble.Visibility = Visibility.Collapsed; }
-        if (now < nextSpeech)
+        if (sleeping || now < nextSpeech)
             return;
         string? blocked = preferences.AiPausedOnBattery ? "power" : PuppetActive ? "puppet"
             : companionSettings != null ? "settings" : modelInstaller != null ? "installing"

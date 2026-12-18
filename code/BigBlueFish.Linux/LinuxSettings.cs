@@ -86,11 +86,25 @@ internal sealed partial class LinuxPetWindow
             body.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 10, 0, 4) }); var combo = new ComboBox { ItemsSource = choices, SelectedIndex = selected, HorizontalAlignment = HorizontalAlignment.Stretch };
             combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) { set(combo.SelectedIndex); Save(); } }; body.Children.Add(combo); return combo;
         }
+#if !COMPANION_MAC
+            void Switch(string label, string hint, bool value, Action<bool> apply)
+            {
+                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
+                var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
+                toggle.IsCheckedChanged += (_, _) => { apply(toggle.IsChecked == true); Save(); };
+                Grid.SetColumn(toggle, 1);
+                row.Children.Add(toggle);
+                body.Children.Add(row);
+                body.Children.Add(Paragraph(hint));
+            }
+#endif
         void General() {
 #if COMPANION_MAC
             Title("桌宠与显示");
 #else
             Title("陪伴与外观");
+            var outfitButtons = new RadioButton[2];
             var choices = new Grid();
             choices.ColumnDefinitions.Add(new ColumnDefinition());
             choices.ColumnDefinitions.Add(new ColumnDefinition());
@@ -101,6 +115,7 @@ internal sealed partial class LinuxPetWindow
                     IsChecked = Preferences.WinterOutfit == winter, Foreground = Brushes.MidnightBlue, Margin = new Thickness(4) };
                 var panel = new StackPanel();
                 panel.Children.Add(radio);
+                outfitButtons[winter ? 1 : 0] = radio;
                 var path = System.IO.Path.Combine(AppContext.BaseDirectory, "assets/fish", winter ? "winter.png" : "regular.png");
                 var icon = new Avalonia.Media.Imaging.Bitmap(path);
                 panel.Children.Add(new Image { Source = icon, Height = 156, Stretch = Stretch.Uniform });
@@ -113,13 +128,44 @@ internal sealed partial class LinuxPetWindow
                     Paint();
                     if (radio.IsChecked != true || Preferences.WinterOutfit == winter) return;
                     Preferences.WinterOutfit = winter;
-                    Save();
-                    RestartVideo();
+                Save();
+                ChangeOutfit();
                 };
                 card.Tapped += (_, _) => radio.IsChecked = true;
                 Grid.SetColumn(card, winter ? 1 : 0);
                 choices.Children.Add(card);
             }
+        void SetWinter(bool enabled)
+        {
+            Preferences.AutoWinter = enabled;
+            Preferences.AppliedSeason = 0;
+            bool before = Preferences.WinterOutfit;
+            if (Preferences.ApplySeason(DateTime.Now) && before != Preferences.WinterOutfit)
+            {
+                outfitButtons[Preferences.WinterOutfit ? 1 : 0].IsChecked = true;
+                ChangeOutfit();
+            }
+        }
+        void ResetSleep()
+        {
+            Preferences.SleepOverride = null;
+            UpdateRoutine();
+            Save();
+        }
+        Switch("冬季自动换装", "12 月 1 日换上冬装，3 月 1 日换回常服。手动选择会保留到下次换季。", Preferences.AutoWinter, SetWinter);
+        var times = new StackPanel { IsVisible = Preferences.SleepSchedule };
+        Switch("按时睡觉和起床", "可跨午夜。两个时间相同时不自动入睡。右键可提前叫醒鱼鱼。", Preferences.SleepSchedule,
+            enabled => { Preferences.SleepSchedule = times.IsVisible = enabled; ResetSleep(); });
+        body.Children.Add(times);
+        void Clock(string label, int minute, Action<int> set)
+        {
+            times.Children.Add(new TextBlock { Text = label });
+            var combo = new ComboBox { ItemsSource = Enumerable.Range(0,96).Select(i => $"{i/4:00}:{i%4*15:00}").ToArray(), SelectedIndex = minute/15, Width = 160 };
+            combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) { set(combo.SelectedIndex * 15); ResetSleep(); } };
+            times.Children.Add(combo);
+        }
+        Clock("睡觉时间", Preferences.BedMinute, v => Preferences.BedMinute = v);
+        Clock("起床时间", Preferences.WakeMinute, v => Preferences.WakeMinute = v);
 #endif
                 Slider("桌宠大小（%）", Preferences.Scale * 100, 50, 200, value => { Preferences.Scale = value / 100; Rescale(); Clamp(); }, 5);
             Slider("文字气泡大小（%）", Preferences.BubbleScale * 100, 50, 200, value => { Preferences.BubbleScale = value / 100; MoveBubble(); }, 5);
@@ -232,23 +278,13 @@ internal sealed partial class LinuxPetWindow
         void RestartVideo()
         {
             if (closed || phase == "Exit") return;
+            if (sleeping) { PlaySpecial("熟睡", "Sleep"); return; }
             moveRule = null;
             Play(policy.Find("待机呼吸休闲"), Puppet ? "PuppetIdle" : "Idle");
         }
         void Compatibility()
         {
             Title("兼容与排障");
-            void Switch(string label, string hint, bool value, Action<bool> apply)
-            {
-                var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-                row.Children.Add(new TextBlock { Text = label, VerticalAlignment = VerticalAlignment.Center });
-                var toggle = new ToggleSwitch { IsChecked = value, OnContent = "", OffContent = "" };
-                toggle.IsCheckedChanged += (_, _) => { apply(toggle.IsChecked == true); Save(); };
-                Grid.SetColumn(toggle, 1);
-                row.Children.Add(toggle);
-                body.Children.Add(row);
-                body.Children.Add(Paragraph(hint));
-            }
             Switch("使用显卡加速", "使用显卡运行内置大模型，关闭后使用 CPU。", Preferences.GpuEnabled,
                 value => { Preferences.GpuEnabled = value; ApplySettings(); });
             Switch("使用软件解码视频", "如果桌宠出现灰框、花屏等画面异常，可以尝试开启。开启后使用 CPU 播放较低分辨率和帧率的动画。", Preferences.SoftwareVideo,

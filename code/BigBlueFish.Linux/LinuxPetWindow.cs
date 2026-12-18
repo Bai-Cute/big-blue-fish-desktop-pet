@@ -76,8 +76,9 @@ internal sealed partial class LinuxPetWindow : Window
         Position = new((int)(Preferences.Left ?? screen.Right - Width * DesktopScaling), (int)(Preferences.Top ?? screen.Bottom - Height * DesktopScaling)); Clamp();
         Opened += async (_, _) => {
             if (OperatingSystem.IsMacOS()) { Rescale(); Clamp(); } // Avalonia's macOS backend opens a borderless window at 0×0, ignoring the size set before Show
-            if (Puppet) Play(policy.Find("待机呼吸休闲"), "PuppetIdle");
-            else { Play(policy.Find("女仆屈膝礼仪"), "Startup"); Welcome(); }
+            UpdateRoutine(true);
+            if (!sleeping && Puppet) Play(policy.Find("待机呼吸休闲"), "PuppetIdle");
+            else if (!sleeping) { Play(policy.Find("女仆屈膝礼仪"), "Startup"); Welcome(); }
             InitializeMcp(); InitializeTray(); timer.Start();
             if (!File.Exists("model-selection.json") && !brain.ModelAvailable && !App.Args.Contains("--test-mode")) await InstallModel();
             if (Preferences.CheckUpdatesOnStartup && !App.Args.Contains("--test-mode")) _ = CheckUpdates(false);
@@ -95,24 +96,24 @@ internal sealed partial class LinuxPetWindow : Window
             if (!dragging) return;
             var screenPoint = this.PointToScreen(e.GetPosition(this)); int dx = screenPoint.X - dragOrigin.X, dy = screenPoint.Y - dragOrigin.Y;
             if (!dragged && Math.Abs(dx) + Math.Abs(dy) > 4 * DesktopScaling) {
-                dragged = true; PublishInteraction("drag_start", new { Position.X, Position.Y }); if (!Puppet) Play(policy.Find("被鼠标拖拽悬空反馈"), "Drag");
+                dragged = true; PublishInteraction("drag_start", new { Position.X, Position.Y }); if (!sleeping && phase is not ("ChangeOutfit" or "Wake") && !Puppet) Play(policy.Find("被鼠标拖拽悬空反馈"), "Drag");
             }
             Position = new(windowOrigin.X + dx, windowOrigin.Y + dy); MoveBubble();
         };
         PointerReleased += (_, e) => {
             if (!dragging) return; dragging = false; e.Pointer.Capture(null); Clamp(); Save();
-            if (dragged) { lastClickAt = 0; PublishInteraction("drag_end", new { Position.X, Position.Y, cancelled = false }); if (!Puppet && !PlayQueued()) Idle(); }
+            if (dragged) { lastClickAt = 0; PublishInteraction("drag_end", new { Position.X, Position.Y, cancelled = false }); if (!sleeping && phase is not ("ChangeOutfit" or "Wake") && !Puppet && !PlayQueued()) Idle(); }
             else {
                 PublishInteraction("click", new { button = "left", Position.X, Position.Y });
                 var click = this.PointToScreen(e.GetPosition(this)); long at = Environment.TickCount64;
                 bool twice = lastClickAt != 0 && at - lastClickAt <= 500 && Math.Abs(click.X-lastClickPoint.X)+Math.Abs(click.Y-lastClickPoint.Y) <= 8;
                 lastClickAt = at; lastClickPoint = click;
                 if (twice && TryOpenMcpInput()) lastClickAt = 0;
-                else if (!Puppet) Play(policy.Choose("Click", Context(), random), "Click");
+                else if (!sleeping && phase is not ("ChangeOutfit" or "Wake") && !Puppet) Play(policy.Choose("Click", Context(), random), "Click");
             }
             e.Handled = true;
         };
-        PointerCaptureLost += (_, _) => { if (dragging) { dragging = false; if (dragged) PublishInteraction("drag_end", new { Position.X, Position.Y, cancelled = true }); if (!Puppet) Idle(); } };
+        PointerCaptureLost += (_, _) => { if (dragging) { dragging = false; if (dragged) PublishInteraction("drag_end", new { Position.X, Position.Y, cancelled = true }); if (!sleeping && phase is not ("ChangeOutfit" or "Wake") && !Puppet) Idle(); } };
         Closing += (_, e) => {
             Save();
             CloseModelInstaller();
@@ -139,9 +140,71 @@ internal sealed partial class LinuxPetWindow : Window
         Position = result; MoveBubble(); return result;
     }
     void Save() { if (closed) return; Preferences.Left = Position.X; Preferences.Top = Position.Y; Preferences.Save(); DiagnosticLog.ObserveSettings(Preferences); }
+    private volatile bool sleeping;
+#if !COMPANION_MAC
+    private void PlaySpecial(string action, string stage)
+    {
+        moveRule = null;
+        Play(new CompanionAnimationRule { Id = action, File = action + ".webm" }, stage);
+    }
+
+    private void ChangeOutfit()
+    {
+        if (closed || phase == "Exit") return;
+        PlaySpecial(Preferences.WinterOutfit ? "常服转冬装" : "冬装转常服", "ChangeOutfit");
+    }
+
+    private void ManualSleep(bool value)
+    {
+        Preferences.OverrideSleep(value, DateTime.Now);
+        Save();
+        UpdateRoutine();
+    }
+
+    private void UpdateRoutine(bool startup = false)
+    {
+        if (closed || phase == "Exit") return;
+        var local = DateTime.Now;
+        bool want = Preferences.ShouldSleep(local);
+        if (Preferences.SleepOverride.HasValue && local >= Preferences.OverrideUntil)
+        {
+            Preferences.SleepOverride = null;
+            Save();
+        }
+        if (Preferences.AutoWinter && (startup || !sleeping && !dragging && phase != "Wake"))
+        {
+            bool before = Preferences.WinterOutfit;
+            if (Preferences.ApplySeason(local))
+            {
+                Save();
+                if (!startup && before != Preferences.WinterOutfit && !want) ChangeOutfit();
+            }
+        }
+        if (sleeping != want)
+        {
+            sleeping = want;
+            if (want)
+            {
+                if (startup) PlaySpecial("熟睡", "Sleep");
+                else PlaySpecial("入睡", "Bedtime");
+            }
+            else
+            {
+                nextEvent = DateTime.UtcNow.AddSeconds(Preferences.AnimationIntervalSeconds);
+                nextSpeech = DateTime.UtcNow.Add(Preferences.NextSpeechDelay(random));
+                nextWarmup = DateTime.MinValue;
+                PlaySpecial("起床", "Wake");
+            }
+        }
+        if (sleeping && !brain.Busy && brain.RunnerPid != null) brain.Stop();
+    }
+#else
+    private void UpdateRoutine(bool startup = false) { }
+#endif
     void Play(CompanionAnimationRule rule, string nextPhase, bool mirror = false)
     {
         if (closed) return;
+        if (sleeping && nextPhase is not ("Bedtime" or "Sleep" or "Exit" or "ChangeOutfit")) return;
         if (phase == "Startup" && nextPhase != "Startup") EndWelcome();
         DiagnosticLog.Write(DiagnosticEvent.AnimationStarted, kind: nextPhase, action: rule.Id);
         currentAction = rule.Id; phase = nextPhase;
@@ -153,13 +216,21 @@ internal sealed partial class LinuxPetWindow : Window
         player.Play(Path.Combine(AppContext.BaseDirectory, "assets/fish", file), mirror, Finished,
             nextPhase == "Drag" ? 1.5 : 0, nextPhase == "Drag" ? 6 : null, rule.Pool == "Greeting" ? 1.5 : 1);
     }
-    void Idle() => Play(Puppet ? policy.Find("待机呼吸休闲") : policy.Choose("Idle", Context(), random), Puppet ? "PuppetIdle" : "Idle");
+    void Idle()
+    {
+#if !COMPANION_MAC
+        if (sleeping) { PlaySpecial("熟睡", "Sleep"); return; }
+#endif
+        Play(Puppet ? policy.Find("待机呼吸休闲") : policy.Choose("Idle", Context(), random), Puppet ? "PuppetIdle" : "Idle");
+    }
     bool PlayQueued() { if (externalActions.Count == 0) return false; moveRule = null; Play(policy.Find(externalActions.Dequeue()), "External"); return true; }
     void Finished()
     {
         DiagnosticLog.Write(DiagnosticEvent.AnimationCompleted, kind: phase, action: currentAction);
         if (closed) return;
         if (phase == "Exit") { CloseImmediately(); return; }
+        if (sleeping) { Idle(); return; }
+        if (phase is "ChangeOutfit" or "Wake") { Idle(); return; }
         if (!dragging && !hidden && !fullscreenHidden && PlayQueued()) return;
         if (Puppet) { Idle(); return; }
         if (phase == "Drag") return;
@@ -246,12 +317,13 @@ internal sealed partial class LinuxPetWindow : Window
         await TestCommands(); if (closed || phase == "Exit") return;
         var now = DateTime.UtcNow;
         lastForeground = CompanionNative.ResolveForeground(CompanionNative.GetForegroundWindow(), lastForeground);
-        if (Preferences.PublicInfo) brain.RefreshWeather();
+        UpdateRoutine();
+        if (!sleeping && Preferences.PublicInfo) brain.RefreshWeather();
         if (!brain.CanRunOnCurrentPower) {
             if (brain.RunnerPid != null || brain.Busy) { speechVersion++; brain.Stop(); loading.IsVisible = false; }
             if (modelReply) bubbleWindow.Hide();
         }
-        else if (!AgentDailyActive && !modelInstalling && Preferences.ModelEnabled && brain.ModelAvailable && !generating && !brain.Busy && brain.RunnerPid == null && now >= nextWarmup) { nextWarmup = now.AddMinutes(2); _ = brain.WarmUp(); }
+        else if (!sleeping && !AgentDailyActive && !modelInstalling && Preferences.ModelEnabled && brain.ModelAvailable && !generating && !brain.Busy && brain.RunnerPid == null && now >= nextWarmup) { nextWarmup = now.AddMinutes(2); _ = brain.WarmUp(); }
         bool full = Preferences.HideOnFullscreen && CompanionNative.IsFullscreen();
         if (full && !fullscreenHidden && !hidden) { fullscreenHidden = true; Hide(); bubbleWindow.Hide(); speechVersion++; brain.CancelGeneration(); }
         else if (!full && fullscreenHidden) { fullscreenHidden = false; if (!hidden) { Show(); Clamp(); } }
@@ -265,7 +337,7 @@ internal sealed partial class LinuxPetWindow : Window
             if (count == textBoundaries.Length) { typing = false; ResetDwell(); }
         }
         if (now >= bubbleUntil) bubbleWindow.Hide();
-        if (Preferences.AiPausedOnBattery || Puppet || dragging || settings != null || modelInstalling || now < nextSpeech) return;
+        if (sleeping || Preferences.AiPausedOnBattery || Puppet || dragging || settings != null || modelInstalling || now < nextSpeech) return;
         if (nextExternalText == null && !AgentDailyActive && (generating || brain.Busy || !Preferences.ModelEnabled || !brain.ModelAvailable || !brain.CanRunOnCurrentPower)) return;
         if (CompanionNative.IdleSeconds < 8 || CompanionNative.IdleSeconds > 600) { nextSpeech = now.AddSeconds(30); return; }
         if (nextExternalText != null) { string text = nextExternalText; nextExternalText = null; SayExternal(text); nextSpeech = now.Add(Preferences.NextSpeechDelay(random)); }
@@ -323,7 +395,11 @@ internal sealed partial class LinuxPetWindow : Window
     {
         var menu = new ContextMenu();
         MenuItem Item(string title, Action action, bool available = true) { var item = new MenuItem { Header = title, IsEnabled = available }; item.Click += (_, _) => action(); return item; }
-        menu.ItemsSource = new[] { Item("设置", OpenSettings), Item("天气", async () => await SpeakManual(true)), Item("吐字测试", async () => await SpeakManual(false)),
+        menu.ItemsSource = new[] { Item("设置", OpenSettings),
+#if !COMPANION_MAC
+            Item(sleeping ? "叫醒鱼鱼" : "让鱼鱼睡觉", () => ManualSleep(!sleeping)),
+#endif
+            Item("天气", async () => await SpeakManual(true)), Item("吐字测试", async () => await SpeakManual(false)),
             Item(hidden ? "显示桌宠" : "隐藏桌宠", () => { if (hidden) { hidden = false; Show(); Clamp(); } else { hidden = true; Hide(); bubbleWindow.Hide(); speechVersion++; brain.CancelGeneration(); } }), Item("关闭桌宠", Close) };
         ContextMenu = menu; menu.Open(this);
     }

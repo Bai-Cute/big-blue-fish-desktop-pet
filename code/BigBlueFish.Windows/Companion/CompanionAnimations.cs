@@ -80,16 +80,82 @@ public partial class MainWindow
             MoveWithAnimation(seconds);
         };
         companionReady = true;
-        if (PuppetActive) PlayAnimation(animationPolicy.Find("待机呼吸休闲"), "PuppetIdle");
-        else { PlayAnimation(animationPolicy.Find("女仆屈膝礼仪"), "Startup"); ShowGreetingNotice(WelcomeText(DateTime.Now)); }
+        UpdateRoutine(true);
+        if (!sleeping)
+        {
+            if (PuppetActive) PlayAnimation(animationPolicy.Find("待机呼吸休闲"), "PuppetIdle");
+            else { PlayAnimation(animationPolicy.Find("女仆屈膝礼仪"), "Startup"); ShowGreetingNotice(WelcomeText(DateTime.Now)); }
+        }
         File.WriteAllText("ready.status", "ready");
     }
     private CompanionAnimationContext AnimationContext() => new(DateTime.Now,
         WorkRecognitionEnabled: false, BreakfastHour: preferences.BreakfastHour,
         LunchHour: preferences.LunchHour, DinnerHour: preferences.DinnerHour);
+    private volatile bool sleeping;
+#if !COMPANION_MAC
+    private void PlaySpecial(string action, string stage)
+    {
+        CancelMovement();
+        PlayAnimation(new CompanionAnimationRule { Id = action, File = action + ".webm" }, stage);
+    }
+
+    private void ChangeOutfit()
+    {
+        if (!companionReady || exitAnimation || companionClosed) return;
+        PlaySpecial(preferences.WinterOutfit ? "常服转冬装" : "冬装转常服", "ChangeOutfit");
+    }
+
+    private void ManualSleep(bool value)
+    {
+        preferences.OverrideSleep(value, DateTime.Now);
+        SaveCompanion();
+        UpdateRoutine();
+    }
+
+    private void UpdateRoutine(bool startup = false)
+    {
+        if (!companionReady || exitAnimation || companionClosed) return;
+        var local = DateTime.Now;
+        bool want = preferences.ShouldSleep(local);
+        if (preferences.SleepOverride.HasValue && local >= preferences.OverrideUntil)
+        {
+            preferences.SleepOverride = null;
+            SaveCompanion();
+        }
+        if (preferences.AutoWinter && (startup || !sleeping && !dragging && animationPhase != "Wake"))
+        {
+            bool before = preferences.WinterOutfit;
+            if (preferences.ApplySeason(local))
+            {
+                SaveCompanion();
+                if (!startup && before != preferences.WinterOutfit && !want) ChangeOutfit();
+            }
+        }
+        if (sleeping != want)
+        {
+            sleeping = want;
+            if (want)
+            {
+                if (startup) PlaySpecial("熟睡", "Sleep");
+                else PlaySpecial("入睡", "Bedtime");
+            }
+            else
+            {
+                nextAction = DateTime.UtcNow.AddSeconds(preferences.AnimationIntervalSeconds);
+                nextSpeech = DateTime.UtcNow.Add(preferences.NextSpeechDelay(companionRandom));
+                nextWarmup = DateTime.MinValue;
+                PlaySpecial("起床", "Wake");
+            }
+        }
+        if (sleeping && !brain.Busy && brain.RunnerPid != null) brain.Stop();
+    }
+#else
+    private void UpdateRoutine(bool startup = false) { }
+#endif
     private void PlayAnimation(CompanionAnimationRule rule, string phase, bool mirror = false)
     {
         if (!companionReady || companionClosed) return;
+        if (sleeping && phase is not ("Bedtime" or "Sleep" or "Exit" or "ChangeOutfit")) return;
         animationRetry?.Stop(); animationRetry = null;
         animationRevision++;
         if (phase is not ("Startup" or "Exit")) EndGreetingNotice();
@@ -103,6 +169,7 @@ public partial class MainWindow
     }
     private void PlayIdle()
     {
+        if (sleeping) { PlaySpecial("熟睡", "Sleep"); return; }
         if (PuppetActive) PlayAnimation(animationPolicy.Find("待机呼吸休闲"), "PuppetIdle");
         else PlayAnimation(animationPolicy.Choose("Idle", AnimationContext(), companionRandom), "Idle");
     }
@@ -111,6 +178,8 @@ public partial class MainWindow
         DiagnosticLog.Write(DiagnosticEvent.AnimationCompleted, kind: animationPhase, action: currentAction);
         if (companionClosed) return;
         if (exitAnimation) { exitReady = true; base.Close(); return; }
+        if (sleeping) { PlayIdle(); return; }
+        if (animationPhase is "ChangeOutfit" or "Wake") { PlayIdle(); return; }
         if (!dragging && !hiddenByUser && !fullscreenHidden && PlayQueuedMcpAction()) return;
         if (PuppetActive) { PlayAnimation(animationPolicy.Find("待机呼吸休闲"), "PuppetIdle"); return; }
         if (animationPhase == "Drag") return; // Hold the final suspended pose until mouse release.
@@ -181,13 +250,13 @@ public partial class MainWindow
     private void CancelMovement() { movementRule = null; anchor = new(Left, Top); }
     private void ClickAnimation()
     {
-        if (PuppetActive || !companionReady || exitAnimation) return;
+        if (sleeping || animationPhase is "ChangeOutfit" or "Wake" || PuppetActive || !companionReady || exitAnimation) return;
         CancelMovement();
         PlayAnimation(animationPolicy.Choose("Click", AnimationContext(), companionRandom), "Click");
     }
     private void FinishDragAnimation()
     {
-        if (PuppetActive) return;
+        if (sleeping || animationPhase is "ChangeOutfit" or "Wake" || PuppetActive) return;
         CancelMovement();
         if (companionReady && !exitAnimation)
         {

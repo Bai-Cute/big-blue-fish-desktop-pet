@@ -25,7 +25,8 @@ public sealed class AgentCoordinator : IDisposable
     private AcpConnection? connection;
     private AgentMode mode = new(false, false, false);
     private string harnessId = "codex", status = "尚未连接", detail = "", sessionId = "", activeKind = "";
-    private bool initialCare;
+    private volatile bool initialCare;
+    public Func<bool> CarePaused { get; set; } = () => false;
     private DateTimeOffset retryAfter;
     private string? guideFingerprint;
     private string? systemPromptPersona; // persona card the current session received as its ACP system prompt
@@ -204,6 +205,8 @@ public sealed class AgentCoordinator : IDisposable
         if (!mode.Enabled || powerPaused || !canDeliver || disposed != 0 || changingWorkspace) return;
         if (!Connected && now >= retryAfter) { retryAfter = now.AddSeconds(30); Enqueue("connect", new { }); }
         if (!mode.Puppet || !Connected) return;
+        if (initialCare && !CarePaused() && activeKind != "start_care")
+            Enqueue("start_care", new { purpose = "开始接管日常关心；检查预约并安排后续唤醒。" });
         var due = Wakeups.PeekDue(harnessId, sessionId, now);
         if (due.Length > 0) Enqueue("wakeup", new { });
     }
@@ -228,6 +231,7 @@ public sealed class AgentCoordinator : IDisposable
             {
                 lock (gate) coalesced.Remove(request.Kind);
                 if (!mode.Enabled || powerPaused || changingWorkspace || request.Epoch != Interlocked.Read(ref epoch)) { request.Completion?.TrySetCanceled(); continue; }
+                if (CarePaused() && request.Kind is "start_care" or "daily_care" or "wakeup") continue;
                 if (request.Kind is "speech_test" or "weather_request" && !mode.DailyCare
                     || request.Kind is "daily_care" && (!mode.DailyCare || mode.Puppet)
                     || request.Kind is "wakeup" or "start_care" && !mode.Puppet) continue;

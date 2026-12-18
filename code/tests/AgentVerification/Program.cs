@@ -103,8 +103,22 @@ if (Path.GetFileNameWithoutExtension(fixtureExe) == "dotnet") throw new Exceptio
 string shimDirectory = Path.Combine(root, "shims"); Directory.CreateDirectory(shimDirectory);
 string wrapper = Path.Combine(shimDirectory, OperatingSystem.IsWindows() ? "opencode.cmd" : "opencode");
 AtomicText.Write(Path.Combine(shimDirectory, "fixture.cjs"), "require('child_process').spawn(" + JsonSerializer.Serialize(fixtureExe) + ",['--fixture',...process.argv.slice(2)],{stdio:'inherit'}).on('exit',c=>process.exit(c??1));");
-AtomicText.Write(wrapper, OperatingSystem.IsWindows() ? "@echo off\r\nnode \"%dp0%\\fixture.cjs\"\r\n" : "#!/bin/sh\nexec \"" + fixtureExe + "\" --fixture\n");
+AtomicText.Write(wrapper, OperatingSystem.IsWindows() ? "@echo off\r\nnode \"%~dp0\\fixture.cjs\" %*\r\n" : "#!/bin/sh\nexec \"" + fixtureExe + "\" --fixture\n");
 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(wrapper, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+foreach (string raw in new[]{"null","false","[]","42","\"error\"","{\"code\":\"x\",\"message\":42}"})
+{
+    using var doc = JsonDocument.Parse(raw);
+    Check(new AcpException(doc.RootElement).Code == -32603, "non-standard ACP error " + raw);
+}
+if (OperatingSystem.IsWindows())
+{
+    Check(HarnessCatalog.FindExecutable(Path.Combine(shimDirectory, "opencode")) == wrapper, "absolute path without extension");
+    var probe = Path.Combine(shimDirectory,"probe.cmd");
+    AtomicText.Write(probe, "@echo off\r\nendLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & \"%_prog%\" \"%dp0%\\fixture.cjs\" %*\r\n");
+    Check(AgentProcess.StartInfo(probe, [], shimDirectory).ArgumentList.FirstOrDefault() == Path.Combine(shimDirectory,"fixture.cjs"), "npm variable shim");
+    AtomicText.Write(probe, "@echo off\r\nother.exe \"%~dp0\\fixture.cjs\" %*\r\n");
+    Check(AgentProcess.StartInfo(probe, [], shimDirectory).ArgumentList.Count == 0, "non-node launcher retained");
+}
 var oldPath = Environment.GetEnvironmentVariable("PATH");
 Environment.SetEnvironmentVariable("PATH", shimDirectory + Path.PathSeparator + oldPath);
 string pipe = "BigBlueFish.AgentVerification." + Guid.NewGuid().ToString("N");

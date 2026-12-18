@@ -260,13 +260,21 @@ internal static partial class Program
                 Wait(()=>Property<long>(player120,"Frames")>5 && ((string)Read(player120,"displayedFile")).Contains("winter"),10,"winter outfit decodes");
                 Children<Button>(window).Single(b=>b.Content?.ToString()=="兼容与排障").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));Pump(150);
                 Render((Visual)window.Content,"compatibility.png",860,690);
+                Check((string)Read(w,"currentAction")=="常服转冬装","manual outfit transition");
+                Invoke(w,"ManualSleep",true);
+                Wait(()=>(string)Read(w,"animationPhase")=="Sleep" && Property<long>(player120,"Frames")>3,18,"bedtime to sleep");
+                Invoke(w,"ClickAnimation");
+                Check((string)Read(w,"animationPhase")=="Sleep","no click interruption");
+                Invoke(w,"ManualSleep",false);
+                Check((string)Read(w,"animationPhase")=="Wake","manual wake");
+                Wait(()=>(string)Read(w,"animationPhase")=="Idle",14,"wake returns to idle");
                 var cpu=Children<System.Windows.Controls.CheckBox>(window).Single(b=>b.Content?.ToString()=="使用软件解码视频");
                 cpu.IsChecked=true;cpu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Wait(()=>Property<long>(player120,"Frames")>5 && Property<string>(player120,"Backend").StartsWith("CPU"),10,"software playback starts");
                 foreach(var action in new[]{"整体换装试色","点击回应-挠痒咯咯笑","原地重力下蹲压缩","悠闲哼歌"})
                 {
                     Invoke(w,"PlayCompanion",action);
-                    Wait(()=>Property<long>(player120,"Frames")>2 && ((string)Read(player120,"displayedFile")).EndsWith("待机呼吸休闲.webm"),10,action);
+                    Wait(()=>Property<long>(player120,"Frames")>2 && ((string)Read(player120,"displayedFile")).EndsWith(action+".webm"),10,action);
                 }
                 Check(File.ReadAllText("preferences.json").Contains("\"WinterOutfit\": true") && File.ReadAllText("preferences.json").Contains("\"SoftwareVideo\": true"),"appearance and decoder saved");
                 cpu.IsChecked=false;cpu.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

@@ -11,13 +11,39 @@ internal sealed class CompanionPreferences
     public bool WinterOutfit { get; set; }
     public bool SoftwareVideo { get; set; }
 
-    internal string AnimationFile(string file)
+    internal string AnimationFile(string file) => WinterOutfit ? Path.Combine("winter", file) : file;
+
+    public bool AutoWinter { get; set; }
+    public int AppliedSeason { get; set; }
+    public bool SleepSchedule { get; set; }
+    public int BedMinute { get; set; } = 23 * 60 + 30;
+    public int WakeMinute { get; set; } = 7 * 60 + 30;
+    public bool? SleepOverride { get; set; }
+    public DateTime OverrideUntil { get; set; }
+
+    internal bool ApplySeason(DateTime local)
     {
-        if (!WinterOutfit) return file;
-        // Preview only. Keep the requested action ID and scheduling semantics.
-        if (file is "整体换装试色.webm" or "点击回应-挠痒咯咯笑.webm" or "原地重力下蹲压缩.webm" or "悠闲哼歌.webm")
-            file = "待机呼吸休闲.webm";
-        return Path.Combine("winter", file);
+        if (!AutoWinter) return false;
+        bool winter = local.Month is 12 or 1 or 2;
+        int period = local.Year * 2 + (local.Month == 12 ? 1 : local.Month <= 2 ? -1 : 0);
+        if (period == AppliedSeason) return false;
+        AppliedSeason = period;
+        WinterOutfit = winter;
+        return true;
+    }
+    internal bool ShouldSleep(DateTime local)
+    {
+        if (SleepOverride is bool manual && local < OverrideUntil) return manual;
+        if (!SleepSchedule || BedMinute == WakeMinute) return false;
+        int minute = local.Hour * 60 + local.Minute;
+        return BedMinute < WakeMinute ? minute >= BedMinute && minute < WakeMinute
+            : minute >= BedMinute || minute < WakeMinute;
+    }
+    internal void OverrideSleep(bool sleep, DateTime local)
+    {
+        SleepOverride = sleep;
+        OverrideUntil = local.Date.AddMinutes(WakeMinute);
+        if (OverrideUntil <= local) OverrideUntil = OverrideUntil.AddDays(1);
     }
 #endif
     public bool ModelEnabled { get; set; } = true;
@@ -145,6 +171,10 @@ internal sealed class CompanionPreferences
                     if (s.Top.HasValue && !double.IsFinite(s.Top.Value)) s.Top = null;
                     s.BubbleScale = double.IsFinite(s.BubbleScale) ? Math.Clamp(s.BubbleScale, .5, 2.0) : 1;
                     s.AnimationIntervalSeconds = Math.Clamp(s.AnimationIntervalSeconds, 30, 300);
+#if !COMPANION_MAC
+                    s.BedMinute = Math.Clamp(s.BedMinute, 0, 1439);
+                    s.WakeMinute = Math.Clamp(s.WakeMinute, 0, 1439);
+#endif
                     s.BreakfastHour = Math.Clamp(s.BreakfastHour, 0, 23);
                     s.LunchHour = Math.Clamp(s.LunchHour, 0, 23);
                     s.DinnerHour = Math.Clamp(s.DinnerHour, 0, 23);

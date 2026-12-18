@@ -57,9 +57,21 @@ internal static class Program
                 foreach (var file in Directory.GetFiles(fish, "*.webm"))
                 {
                     var name = Path.GetFileName(file);
-                    var expected = File.Exists(Path.Combine(fish, "winter", name)) ? name : "待机呼吸休闲.webm";
-                    Check(restored.AnimationFile(name) == Path.Combine("winter", expected) && new CompanionPreferences().AnimationFile(name) == name, name);
+                    if (name == "冬装转常服.webm") continue;
+                    Check(File.Exists(Path.Combine(fish, "winter", name)) && restored.AnimationFile(name) == Path.Combine("winter", name) && new CompanionPreferences().AnimationFile(name) == name, name);
                 }
+                var p = new CompanionPreferences();
+                var t = new DateTime(2027, 1, 1);
+                Check(!p.ShouldSleep(t) && !p.AutoWinter, "opt in");
+                p.SleepSchedule = p.AutoWinter = true;
+                Check(p.ShouldSleep(t.AddMinutes(-30)) && !p.ShouldSleep(t.AddMinutes(-31)) && !p.ShouldSleep(t.AddMinutes(450)), "sleep boundaries");
+                p.OverrideSleep(false,t);
+                Check(!p.ShouldSleep(t.AddHours(1)) && p.ShouldSleep(t.AddHours(24)), "manual wake expires");
+                p.BedMinute = 600; p.WakeMinute = 720;
+                Check(p.ShouldSleep(t.AddHours(11)) && !p.ShouldSleep(t.AddHours(12)), "daytime");
+                Check(p.ApplySeason(t.AddDays(-1)) && p.WinterOutfit, "December");
+                p.WinterOutfit = false;
+                Check(!p.ApplySeason(t) && !p.WinterOutfit && p.ApplySeason(t.AddMonths(2)) && !p.WinterOutfit, "season boundary");
                 return 0;
             }
             if (args[0] == "--diagnostics") return DiagnosticVerification.Run(args[1]);

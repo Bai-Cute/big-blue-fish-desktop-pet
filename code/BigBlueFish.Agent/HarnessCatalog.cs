@@ -92,23 +92,22 @@ public static class AgentProcess
             foreach (var x in new[] { "-NoProfile", "-NonInteractive", "-File", executable }.Concat(args)) start.ArgumentList.Add(x);
         }
         else if (OperatingSystem.IsWindows() && new[] { ".cmd", ".bat" }.Contains(Path.GetExtension(executable).ToLowerInvariant()))
+        {
+            // Match the actual node invocation, including current npm's "%_prog%" shim.
+            var text = File.ReadAllText(executable);
+            var match = System.Text.RegularExpressions.Regex.Match(text,
+                @"(?im)(?:^|[&@])[\t ]*(?:node(?:\.exe)?|""%~?dp0[\\/]?node\.exe""|""%_prog%"")[\t ]+""%(?:~dp0|dp0%)[\\/](?<script>[^""\r\n]+\.([cm]?js))""[\t ]+%\*[\t ]*\r?$");
+            string dir = Path.GetDirectoryName(Path.GetFullPath(executable))!;
+            var localNode = Path.Combine(dir, "node.exe");
+            var node = File.Exists(localNode) ? localNode : HarnessCatalog.FindExecutable("node");
+            var script = match.Success ? Path.GetFullPath(Path.Combine(dir, match.Groups["script"].Value)) : null;
+            if (node != null && script != null && File.Exists(script))
             {
-                // npm shims normally delegate directly to a Node entry point; bypass cmd quoting when possible.
-                var text = File.ReadAllText(executable);
-                // Match only the node-invocation form (node "%~dp0\..\x.js" or "%~dp0\node.exe" "%~dp0\..\x.js"),
-                // so launchers that merely pass a .js as an argument (e.g. dsh.cmd) are not mistaken for shims.
-                var match = System.Text.RegularExpressions.Regex.Match(text,
-                    @"(?:node\.exe""|node)\s+""%~dp0[\\/](?<script>[^""]+\.([cm]?js))""");
-                var node = HarnessCatalog.FindExecutable("node");
-                if (match.Success && node != null)
-                {
-                    start.FileName = node;
-                    // The captured script is relative to %~dp0 and may contain ".."; normalize it.
-                    start.ArgumentList.Add(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(executable)!,
-                        match.Groups["script"].Value.Replace('\\', Path.DirectorySeparatorChar))));
-                    foreach (var x in args) start.ArgumentList.Add(x);
-                }
-                else
+                start.FileName = node;
+                start.ArgumentList.Add(script);
+                foreach (var x in args) start.ArgumentList.Add(x);
+            }
+            else
             {
                 // Only fixed adapter arguments and local paths enter this shell. User messages always use stdin JSON.
                 static string Quote(string value)

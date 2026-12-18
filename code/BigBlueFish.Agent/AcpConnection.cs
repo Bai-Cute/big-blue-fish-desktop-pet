@@ -58,7 +58,8 @@ public sealed class AcpConnection : IAsyncDisposable
             clientInfo = new { name = "big-blue-fish", title = "蓝色大肥鱼", version = typeof(AcpConnection).Assembly.GetName().Version!.ToString(3) },
             clientCapabilities = new { fs = new { readTextFile = false, writeTextFile = false }, terminal = false, auth = new { terminal = terminalAuthentication },
                 session = new { configOptions = new { boolean = new { } } } } }, token, TimeSpan.FromSeconds(45));
-        if (!result.TryGetProperty("protocolVersion", out var version) || version.GetInt32() != 1)
+        if (result.ValueKind != JsonValueKind.Object || !result.TryGetProperty("protocolVersion", out var version)
+            || version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out int protocol) || protocol != 1)
             throw new IOException("Agent 未协商可用的 ACP v1 协议。");
         // A malformed/non-object agentCapabilities is unknown capability, not a connection failure.
         Capabilities = result.TryGetProperty("agentCapabilities", out var c) && c.ValueKind == JsonValueKind.Object
@@ -137,15 +138,15 @@ public sealed class AcpConnection : IAsyncDisposable
                     try { using var doc = JsonDocument.Parse(value); msg = doc.RootElement.Clone(); }
                     catch (JsonException) { RememberError(value); continue; }
                     if (msg.ValueKind != JsonValueKind.Object) continue;
-                    if (msg.TryGetProperty("method", out var method))
+                    if (msg.TryGetProperty("method", out var method) && method.ValueKind == JsonValueKind.String)
                     {
                         var p = msg.TryGetProperty("params", out var parameters) ? parameters.Clone() : JsonSerializer.SerializeToElement(new { });
                         if (msg.TryGetProperty("id", out var requestId)) _ = HandleRequest(requestId.Clone(), method.GetString() ?? "", p);
                         else
                         {
-                            if (method.GetString() == "session/update" && p.TryGetProperty("update", out var update)
-                                && update.TryGetProperty("sessionUpdate", out var category) && category.GetString() == "tool_call"
-                                && update.TryGetProperty("toolCallId", out var callId) && update.TryGetProperty("title", out var title))
+                            if (method.GetString() == "session/update" && p.ValueKind == JsonValueKind.Object && p.TryGetProperty("update", out var update) && update.ValueKind == JsonValueKind.Object
+                                && update.TryGetProperty("sessionUpdate", out var category) && category.ValueKind == JsonValueKind.String && category.GetString() == "tool_call"
+                                && update.TryGetProperty("toolCallId", out var callId) && callId.ValueKind == JsonValueKind.String && update.TryGetProperty("title", out var title) && title.ValueKind == JsonValueKind.String)
                             {
                                 if (toolTitles.Count >= 128) toolTitles.Clear();
                                 toolTitles[callId.GetString() ?? ""] = title.GetString() ?? "";
@@ -165,6 +166,7 @@ public sealed class AcpConnection : IAsyncDisposable
                                     SessionStateReceived?.Invoke(result);
                                 completion.TrySetResult(result.Clone());
                             }
+                            else completion.TrySetException(new IOException("Agent 返回了缺少结果的响应。"));
                         }
                         catch (Exception e)
                         {
@@ -255,7 +257,7 @@ public sealed class AcpException : IOException
     public AcpException(JsonElement error) : base(Describe(error))
     {
         bool isObject = error.ValueKind == JsonValueKind.Object;
-        Code = isObject && error.TryGetProperty("code", out var c) && c.TryGetInt32(out var n) ? n : -32603;
+        Code = isObject && error.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var n) ? n : -32603;
         ProtocolMessage = isObject && error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? "" : "";
         ErrorData = isObject && error.TryGetProperty("data", out var data) ? data.Clone() : default;
     }

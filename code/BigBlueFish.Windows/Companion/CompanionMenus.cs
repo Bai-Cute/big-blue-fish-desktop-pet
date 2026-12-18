@@ -31,6 +31,10 @@ public partial class MainWindow
         weather.Icon = Icon("\uE706");
         weather.Click += async (_, _) => { companionContextMenu.IsOpen = false; await SpeakCompanionWeather(); };
         companionContextMenu.Items.Add(settings);
+        var sleep = new MenuItem { Header = "让鱼鱼睡觉", Icon = Icon("\uE708") };
+        sleep.Click += (_, _) => { companionContextMenu.IsOpen = false; ManualSleep(!sleeping); };
+        companionContextMenu.Opened += (_, _) => sleep.Header = sleeping ? "叫醒鱼鱼" : "让鱼鱼睡觉";
+        companionContextMenu.Items.Add(sleep);
         companionContextMenu.Items.Add(weather);
         var test = new MenuItem { Header = "吐字测试" };
         test.Icon = Icon("\uE8F2");

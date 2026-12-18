@@ -35,7 +35,33 @@ internal static class Checks
             do { Thread.Sleep(100); process.Refresh(); }
             while (!process.HasExited && process.MainWindowHandle == IntPtr.Zero && DateTime.UtcNow < limit);
             Check(!process.HasExited && process.MainWindowTitle.Contains("安装程序"), "actual setup starts installation window independently");
-            Check(process.CloseMainWindow() && process.WaitForExit(5000), "cancelling actual installer leaves installation unchanged");
+            // WPF can expose its HWND before it has finished building the interactive form.
+            var installButton = new PropertyCondition(AutomationElement.NameProperty, "安装蓝色大肥鱼");
+            bool ready = false;
+            while (!process.HasExited && DateTime.UtcNow < limit)
+            {
+                try
+                {
+                    var root = AutomationElement.FromHandle(process.MainWindowHandle);
+                    if (root.FindFirst(TreeScope.Descendants, installButton) is { } button &&
+                        button.Current.IsEnabled && !button.Current.IsOffscreen) { ready = true; break; }
+                }
+                catch (ElementNotAvailableException) { }
+                Thread.Sleep(100);
+            }
+            Check(ready, "installation form becomes interactive");
+            var elapsed = Stopwatch.StartNew();
+            Check(process.CloseMainWindow(), "installer accepts close request");
+            while (!process.HasExited && elapsed.ElapsedMilliseconds < 5000)
+            {
+                process.Refresh();
+                if (process.MainWindowHandle == IntPtr.Zero) break;
+                Thread.Sleep(50);
+            }
+            Console.WriteLine($"Window close time {elapsed.ElapsedMilliseconds}ms");
+            Check(process.HasExited || process.MainWindowHandle == IntPtr.Zero, "installer window closes within five seconds");
+            Check(process.WaitForExit(30000) && process.ExitCode == 0, "installer exits cleanly on cancellation");
+            Console.WriteLine($"Process exit time {elapsed.ElapsedMilliseconds}ms");
         }
         finally { if (!process.HasExited) { process.Kill(); process.WaitForExit(5000); } }
     }
@@ -175,11 +201,11 @@ internal static class Checks
                 Check(!names.Contains(obsolete), "payload excludes unused upstream component " + obsolete);
             foreach (var required in new[] { "runtime/msvcp140.dll", "runtime/vcruntime140.dll", "runtime/vcruntime140_1.dll", "runtime/visual-cpp-runtime.json", "licenses/Microsoft-Visual-Cpp-Runtime.txt" })
                 Check(names.Contains(required), "payload includes native runtime dependency " + required);
-            Check(names.Count(n=>n.StartsWith("assets/fish/")&&n.Count(c => c == '/') == 2&&n.EndsWith(".webm"))==106,"payload includes 106 enhanced animations");
-            Check(names.Count(n=>n.StartsWith("assets/fish/compat/")&&n.EndsWith(".webm"))==106,"payload includes 106 compatibility animations");
+            Check(names.Count(n=>n.StartsWith("assets/fish/")&&n.Count(c => c == '/') == 2&&n.EndsWith(".webm"))==110,"payload includes 110 enhanced animations");
+            Check(names.Count(n=>n.StartsWith("assets/fish/compat/")&&n.EndsWith(".webm"))==110,"payload includes 110 compatibility animations");
             Check(names.Contains("assets/fish/regular.png") && names.Contains("assets/fish/winter.png"), "outfit portraits");
             var winter = names.Where(n => n.StartsWith("assets/fish/winter/") && n.Count(c => c == '/') == 3 && n.EndsWith(".webm")).ToArray();
-            Check(winter.Length == 102 && winter.All(n => names.Contains(n.Replace("/winter/", "/winter/compat/"))), "102 paired winter animations");
+            Check(winter.Length == 110 && winter.All(n => names.Contains(n.Replace("/winter/", "/winter/compat/"))), "110 paired winter animations");
             Check(!names.Any(n=>n.EndsWith(".mask")),"payload omits obsolete binary region masks");
             Check(!names.Any(n => n.StartsWith("assets/pet/")), "old PNG animation pack is absent");
             Check(names.Contains("WinRT.Runtime.dll") == !InstallerForm.RequiresVision, "OCR projections match input mode");

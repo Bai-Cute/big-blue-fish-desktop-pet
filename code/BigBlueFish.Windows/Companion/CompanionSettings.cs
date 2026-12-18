@@ -151,6 +151,7 @@ public partial class MainWindow
         void RestartVideo()
         {
             if (!companionReady || exitAnimation || companionClosed) return;
+            if (sleeping) { PlaySpecial("熟睡", "Sleep"); return; }
             CancelMovement();
             PlayAnimation(animationPolicy.Find("待机呼吸休闲"), PuppetActive ? "PuppetIdle" : "Idle");
         }
@@ -162,6 +163,7 @@ public partial class MainWindow
         });
         Hint("如果桌宠出现灰框、花屏等画面异常，可以尝试开启。开启后使用 CPU 播放较低分辨率和帧率的动画。");
         p = pages[0];
+        var outfitButtons = new RadioButton[2];
         var choices = new Grid();
         choices.ColumnDefinitions.Add(new ColumnDefinition());
         choices.ColumnDefinitions.Add(new ColumnDefinition());
@@ -170,6 +172,7 @@ public partial class MainWindow
         {
             var radio = new RadioButton { Style = (Style)w.FindResource("OutfitChoice"), Content = winter ? "冬装" : "常服", GroupName = "Outfit",
                 IsChecked = preferences.WinterOutfit == winter, Foreground = Brushes.MidnightBlue, Margin = new Thickness(4) };
+            outfitButtons[winter ? 1 : 0] = radio;
             var panel = new StackPanel();
             panel.Children.Add(radio);
             var path = System.IO.Path.Combine(AppContext.BaseDirectory, "assets/fish", winter ? "winter.png" : "regular.png");
@@ -186,12 +189,54 @@ public partial class MainWindow
                 if (radio.IsChecked != true || preferences.WinterOutfit == winter) return;
                 preferences.WinterOutfit = winter;
                 SaveCompanion();
-                RestartVideo();
+                ChangeOutfit();
             };
             card.MouseLeftButtonUp += (_, _) => radio.IsChecked = true;
             Grid.SetColumn(card, winter ? 1 : 0);
             choices.Children.Add(card);
         }
+        void SetWinter(bool enabled)
+        {
+            preferences.AutoWinter = enabled;
+            preferences.AppliedSeason = 0;
+            bool before = preferences.WinterOutfit;
+            if (preferences.ApplySeason(DateTime.Now) && before != preferences.WinterOutfit)
+            {
+                outfitButtons[preferences.WinterOutfit ? 1 : 0].IsChecked = true;
+                ChangeOutfit();
+            }
+        }
+        void ResetSleep()
+        {
+            preferences.SleepOverride = null;
+            UpdateRoutine();
+            SaveCompanion();
+        }
+        Toggle("冬季自动换装", preferences.AutoWinter, SetWinter);
+        Hint("12 月 1 日换上冬装，3 月 1 日换回常服。手动选择会保留到下次换季。");
+        var times = new StackPanel { Orientation = Orientation.Horizontal };
+        Toggle("按时睡觉和起床", preferences.SleepSchedule, enabled =>
+        {
+            preferences.SleepSchedule = enabled;
+            times.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
+            ResetSleep();
+        });
+        times.Visibility = preferences.SleepSchedule ? Visibility.Visible : Visibility.Collapsed;
+        p.Children.Add(times);
+        void Clock(string label, int minute, Action<int> set)
+        {
+            var group = new StackPanel { Margin = new Thickness(0, 4, 16, 8), Width = 144 };
+            group.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 5) });
+            var combo = new ComboBox { MaxDropDownHeight = 250 };
+            for (int m = 0; m < 1440; m += 15) combo.Items.Add($"{m/60:00}:{m%60:00}");
+            combo.SelectedIndex = minute / 15;
+            combo.SelectionChanged += (_, _) => { if (combo.SelectedIndex >= 0) { set(combo.SelectedIndex * 15); ResetSleep(); } };
+            group.Children.Add(combo);
+            times.Children.Add(group);
+        }
+        Clock("睡觉时间", preferences.BedMinute, v => preferences.BedMinute = v);
+        Clock("起床时间", preferences.WakeMinute, v => preferences.WakeMinute = v);
+        Hint("可跨午夜。两个时间相同时不自动入睡。右键可提前叫醒鱼鱼。");
         Toggle("全屏时自动隐藏桌宠", preferences.HideOnFullscreen, v =>
         {
             preferences.HideOnFullscreen = v;

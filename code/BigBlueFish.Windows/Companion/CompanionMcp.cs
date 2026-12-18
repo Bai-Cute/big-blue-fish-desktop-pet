@@ -116,7 +116,7 @@ public partial class MainWindow
     private void TickAgent(DateTime now)
     {
         UpdateAgentPowerPolicy();
-        agent?.Tick(new DateTimeOffset(now), !hiddenByUser && !fullscreenHidden && !dragging && !exitAnimation && !companionClosed);
+        agent?.Tick(new DateTimeOffset(now), !sleeping && !hiddenByUser && !fullscreenHidden && !dragging && !exitAnimation && !companionClosed);
         bool loading = agent?.AwaitingSpeech == true && !hiddenByUser && !fullscreenHidden;
         if (loading != agentLoading || loading && loadingIndicator.Visibility != Visibility.Visible)
         {
@@ -141,6 +141,7 @@ public partial class MainWindow
                 Path.Combine(AppContext.BaseDirectory, "BigBlueFish.Mcp.exe"), agentPipe, RequestAgentPermission,
                 App.Args.Contains("--test-mode") ? Path.Combine(Environment.CurrentDirectory, "agent-test-workspace") : null);
             agent = coordinator;
+            coordinator.CarePaused = () => sleeping;
             coordinator.PersonaRenderer = preferences.RenderAgentCard;
             coordinator.Notice += notice => Dispatcher.BeginInvoke(() => {
                 if (agent == coordinator && coordinator.CanDisplayNotice(notice) && !companionClosed && !exitAnimation)
@@ -180,7 +181,7 @@ public partial class MainWindow
         token.ThrowIfCancellationRequested();
         if (!preferences.AgentEnabled || AgentDailyActive) throw new InvalidOperationException("当前日常吐字由 Agent 编写；本地吐字需要关闭“把日常关心的吐字交给 Agent”。");
         if (!preferences.ModelEnabled || !brain.ModelAvailable || !brain.CanRunOnCurrentPower) throw new InvalidOperationException("本地模型未启用、尚未安装或已按供电设置暂停。");
-        if (speechRequestPending || companionClosed || exitAnimation || modelInstaller != null || hiddenByUser || fullscreenHidden) throw new InvalidOperationException("桌宠当前忙碌或隐藏，请稍后再触发本地吐字。");
+        if (sleeping || speechRequestPending || companionClosed || exitAnimation || modelInstaller != null || hiddenByUser || fullscreenHidden) throw new InvalidOperationException("桌宠当前忙碌或隐藏，请稍后再触发本地吐字。");
         using var registration = token.Register(() => Dispatcher.BeginInvoke(() => InvalidateSpeechRequests()));
         await GenerateLocalSpeechAsync(true);
         token.ThrowIfCancellationRequested();
@@ -188,6 +189,10 @@ public partial class MainWindow
     private void PublishMcpInteraction(string kind, object detail)
     {
         DiagnosticLog.Write(DiagnosticEvent.Interaction, kind: kind);
+#if !COMPANION_MAC
+        if (sleeping && kind == "user_message") ManualSleep(false);
+        if (sleeping) return;
+#endif
         mcpServer?.Publish(kind, detail);
         if (kind == "user_message") return; // User submission uses the bounded ACP queue and only clears accepted text.
         if (kind == "click" && preferences.AgentRespondToClick || kind == "drag_end" && preferences.AgentRespondToDrag)

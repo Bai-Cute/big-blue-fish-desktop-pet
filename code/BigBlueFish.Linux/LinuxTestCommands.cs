@@ -19,6 +19,11 @@ internal sealed partial class LinuxPetWindow
         try {
             switch (command)
             {
+#if !COMPANION_MAC
+                case "sleep": ManualSleep(true); break;
+                case "wake": ManualSleep(false); break;
+                case "outfit": Preferences.WinterOutfit = !Preferences.WinterOutfit; ChangeOutfit(); break;
+#endif
                 case "settings": OpenSettings(); break;
                 case "close-settings": settings?.Close(); break;
                 case "speech-test": await Speak(false); break;

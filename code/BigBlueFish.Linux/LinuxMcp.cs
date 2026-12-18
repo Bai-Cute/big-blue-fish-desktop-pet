@@ -82,7 +82,7 @@ internal sealed partial class LinuxPetWindow
     void TickAgent(DateTime now)
     {
         UpdateAgentPowerPolicy();
-        agent?.Tick(new DateTimeOffset(now), !hidden && !fullscreenHidden && !dragging && !closed && phase != "Exit");
+        agent?.Tick(new DateTimeOffset(now), !sleeping && !hidden && !fullscreenHidden && !dragging && !closed && phase != "Exit");
         if (!generating && !agentWeatherPending) loading.IsVisible = agent?.AwaitingSpeech == true && !hidden && !fullscreenHidden;
     }
     bool DispatchAgentDaily()
@@ -101,7 +101,8 @@ internal sealed partial class LinuxPetWindow
         {
             var coordinator = new AgentCoordinator(Path.Combine(Environment.CurrentDirectory, "agent"), Path.Combine(AppContext.BaseDirectory, "BigBlueFish.Mcp"), agentPipe, RequestAgentPermission,
                 App.Args.Contains("--test-mode") ? Path.Combine(Environment.CurrentDirectory, "agent-test-workspace") : null);
-            agent = coordinator; coordinator.PersonaRenderer = Preferences.RenderAgentCard;
+            agent = coordinator;
+            coordinator.CarePaused = () => sleeping; coordinator.PersonaRenderer = Preferences.RenderAgentCard;
             coordinator.Notice += notice => Dispatcher.UIThread.Post(() => {
                 if (agent == coordinator && coordinator.CanDisplayNotice(notice)) SayExternal(Preferences.Render(notice.Text));
             });
@@ -116,6 +117,10 @@ internal sealed partial class LinuxPetWindow
     void PublishInteraction(string kind, object detail)
     {
         DiagnosticLog.Write(DiagnosticEvent.Interaction, kind: kind);
+#if !COMPANION_MAC
+        if (sleeping && kind == "user_message") ManualSleep(false);
+        if (sleeping) return;
+#endif
         mcpServer?.Publish(kind, detail);
         if (kind == "click" && Preferences.AgentRespondToClick || kind == "drag_end" && Preferences.AgentRespondToDrag) agent?.Interaction(kind, detail);
     }
@@ -132,7 +137,7 @@ internal sealed partial class LinuxPetWindow
         token.ThrowIfCancellationRequested();
         if (!Preferences.AgentEnabled || AgentDailyActive) throw new InvalidOperationException("本地吐字需要连接 Agent 并关闭 AgentDailySpeech。");
         if (!Preferences.ModelEnabled || !brain.ModelAvailable || !brain.CanRunOnCurrentPower) throw new InvalidOperationException("本地模型未启用、尚未安装或已按供电设置暂停。");
-        if (generating || closed || phase == "Exit" || modelInstalling || hidden || fullscreenHidden) throw new InvalidOperationException("桌宠当前忙碌或隐藏，请稍后再触发本地吐字。");
+        if (sleeping || generating || closed || phase == "Exit" || modelInstalling || hidden || fullscreenHidden) throw new InvalidOperationException("桌宠当前忙碌或隐藏，请稍后再触发本地吐字。");
         using var registration = token.Register(() => Dispatcher.UIThread.Post(() => { speechVersion++; brain.CancelGeneration(); }));
         await Speak(false, true); token.ThrowIfCancellationRequested();
     }
