@@ -247,7 +247,7 @@ internal static partial class Program
             File.WriteAllText("preferences.json","{\"ModelEnabled\":false,\"PublicInfo\":false,\"ForegroundEnabled\":false,\"Scale\":1,\"Left\":400,\"Top\":250,\"WeatherRegionCode\":\"340104\",\"BubbleDurationIndex\":5,\"AnimationIntervalSeconds\":40}");
             var native=typeof(App).Assembly.GetType("BigBlueFish.Windows.CompanionNative")!;
             native.GetField("TestPowerOverride",Access)!.SetValue(null,false);
-            w=new MainWindow();w.Show();Wait(()=>(bool)Read(w,"companionReady"),10,"video load");
+            w=MainWindow.CreateForVerification();w.Show();Wait(()=>(bool)Read(w,"companionReady"),10,"video load");
             ((DispatcherTimer)Read(w,"companionTimer")).Stop();
             if(args.Contains("--outfits"))
             {
@@ -325,12 +325,21 @@ internal static partial class Program
             var player=Read(w,"videoPlayer");var prefs=Read(w,"preferences");var layout=(Grid)Read(w,"companionLayout");
             Check(Property<double>(player,"PlaybackRate")==1.5,"startup greeting uses 1.5x playback");
             var start=Stopwatch.StartNew();
+            var video = (CompanionVideoPlayer)player;
+            Wait(()=>video.Frames > 0, 10, "startup decoder presents first frame");
+            var firstPosition = video.PositionSeconds;
+            Check(firstPosition < .5 && (string)Read(w,"animationPhase")=="Startup", "opening frames belong to startup");
+            Console.WriteLine($"Startup decoder ready after {start.Elapsed.TotalSeconds:F3}s, position={firstPosition:F3}, backend={video.Backend}");
+            start.Restart();
             var welcome=(string)Invoke(w,"WelcomeText",DateTime.Now)!;
             Check(((TextBlock)Read(w,"bubbleText")).Text==welcome,"welcome appears immediately with model disabled");
             foreach(var sample in new[]{(Hour:5,Period:"早上"),(Hour:10,Period:"早上"),(Hour:11,Period:"中午"),(Hour:13,Period:"中午"),(Hour:14,Period:"下午"),(Hour:17,Period:"下午"),(Hour:18,Period:"晚上"),(Hour:0,Period:"晚上")})
                 Check((string)Invoke(w,"WelcomeText",new DateTime(2026,10,14,sample.Hour,0,0))! == $"主人{sample.Period}好，鱼鱼给主人请安啦~","system time greeting boundary "+sample.Hour);
             Wait(()=>(string)Read(w,"animationPhase")!="Startup",9,"startup greeting completes at faster speed");
-            Check(start.Elapsed.TotalSeconds>=6.4&&start.Elapsed.TotalSeconds<8,"full startup bow lasts about 6.7 seconds");
+            // Decoder startup precedes the media clock. Include frames presented before the first poll.
+            var bowSeconds = start.Elapsed.TotalSeconds + firstPosition / 1.5;
+            Console.WriteLine($"Startup bow playback: {bowSeconds:F3}s");
+            Check(bowSeconds>=6.4 && bowSeconds<8,"full startup bow lasts about 6.7 seconds");
             Check(((Border)Read(w,"bubble")).Visibility!=Visibility.Visible,"welcome closes with bow, independent of 2 minute bubble setting");
             start.Restart();
             Invoke(w,"PlayCompanion","待机呼吸休闲");
@@ -432,10 +441,10 @@ internal static partial class Program
             Console.WriteLine("Click, drag hold/release and paired movement verified.");
             // Model-free battery notices exercise the preserved production speech-display path.
             Set(prefs,"ModelEnabled",true);((Task)Invoke(w,"SpeakCompanionTest")!).GetAwaiter().GetResult();
-            Pump(2000);var text=(TextBlock)Read(w,"bubbleText");Check(text.Text=="主人，当前设置为笔记本离电暂停模型，可以在设置里调节哦。","speech test battery notice");
+            Pump(2000);var text=(TextBlock)Read(w,"bubbleText");Check(text.Text=="主人，当前设置为拔电时暂停鱼鱼的AI功能，可以在设置里调节哦。","speech test battery notice");
             Check(Property<int?>(Read(w,"brain"),"RunnerPid")==null,"animation logic did not start model");
             var context=(ContextMenu)Read(w,"companionContextMenu");
-            var hide=context.Items.Cast<MenuItem>().Single(m=>(string)m.Header=="隐藏桌宠");
+            var hide=context.Items.OfType<MenuItem>().Single(m=>(string)m.Header=="隐藏桌宠");
             hide.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));Pump();
             Check(!w.IsVisible&&(bool)Read(w,"hiddenByUser"),"direct pet context menu hides character");
             Invoke(w,"RestoreCompanion");Pump();Check(w.IsVisible&&!(bool)Read(w,"hiddenByUser"),"tray restore path still shows character");

@@ -107,9 +107,9 @@ public partial class MainWindow
     internal bool HideFromCapture => preferences.HideFromCapture;
     internal string CompanionBubbleLayoutText => speech?.FullText ?? bubbleText.Text;
 
-    private void InitializeCompanion()
+    private void InitializeCompanion(string instanceName = @"Local\BlueWhaleCompanion")
     {
-        singleInstance = new System.Threading.Mutex(true, "Local\\BlueWhaleCompanion", out var first);
+        singleInstance = new System.Threading.Mutex(true, instanceName, out var first);
         if (!first)
         {
             System.Windows.Application.Current.Shutdown();

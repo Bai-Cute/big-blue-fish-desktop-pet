@@ -42,12 +42,21 @@ internal static class MaintenanceVerification
             // App.OnStartup migration is exercised by installer/startup verification.
             var app = new Application();
             app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            root = Path.GetFullPath(root); Directory.CreateDirectory(root); Environment.CurrentDirectory = root;
+            root = Path.GetFullPath(root);
+            Directory.CreateDirectory(root);
+            root = Directory.CreateDirectory(Path.Combine(root, "maintenance-" + Guid.NewGuid().ToString("N"))).FullName;
+            Environment.CurrentDirectory = root;
+            App.Args = ["--test-mode"];
             File.Copy(Path.Combine(AppContext.BaseDirectory, "BigBlueFish.ico"), "BigBlueFish.ico", true);
             File.WriteAllText("preferences.json", "{\"ModelEnabled\":true,\"StopModelOnBattery\":false,\"CheckUpdatesOnStartup\":false,\"HideOnFullscreen\":true,\"PublicInfo\":false}");
             ModelStore.Save(root, new ModelStore.Selection("none", null, null));
             Check(new CompanionPreferences().HideOnFullscreen && new CompanionPreferences().CheckUpdatesOnStartup, "new fullscreen and startup-update switches default on");
-            window = new MainWindow(); window.Show(); Pump();
+            window = MainWindow.CreateForVerification(); window.Show(); Pump();
+            Check(window.IsLoaded && PresentationSource.FromVisual(window) != null, "test window reached WPF Loaded");
+            var player = (CompanionVideoPlayer)Field(window, "videoPlayer")!;
+            var startup = System.Diagnostics.Stopwatch.StartNew();
+            while (player.Frames < 3 && startup.Elapsed.TotalSeconds < 10) Pump(20);
+            Check(player.Frames >= 3 && (string)Field(window, "animationPhase")! == "Startup", "startup greeting presents real frames");
             Check((bool)Field(window, "companionReady")!, "no-model startup loads real animation resources");
             Check(((TextBlock)Field(window, "bubbleText")!).Text.Contains("鱼鱼给主人请安啦"), "no-model startup still shows time-based welcome");
             var brain = (CompanionBrain)Field(window, "brain")!;

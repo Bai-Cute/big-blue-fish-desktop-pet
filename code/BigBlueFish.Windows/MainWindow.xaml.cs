@@ -6,5 +6,7 @@ namespace BigBlueFish.Windows;
 public partial class MainWindow : Window
 {
     internal CompanionTrayIcon notifyIcon = null!;
+    internal static MainWindow CreateForVerification() => new($@"Local\BlueWhaleCompanion.Test.{System.Environment.ProcessId}");
+    private MainWindow(string instanceName) => InitializeCompanion(instanceName);
     public MainWindow() => InitializeCompanion();
 }
