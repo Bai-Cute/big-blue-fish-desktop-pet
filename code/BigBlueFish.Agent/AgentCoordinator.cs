@@ -50,7 +50,7 @@ public sealed class AgentCoordinator : IDisposable
     public bool SupportsImages => connection?.SupportsImages == true;
     public bool SystemPromptActive => connection != null && systemPromptPersona != null;
     public bool Busy { get; private set; }
-    public bool AwaitingSpeech => Busy && Interlocked.Read(ref spoken) == Interlocked.Read(ref turnStartSpoken);
+    public bool AwaitingSpeech => Busy && !maintaining && Interlocked.Read(ref spoken) == Interlocked.Read(ref turnStartSpoken);
     public void MarkSpoken() => Interlocked.Increment(ref spoken);
     public string Status => status;
     public string Detail => detail;
@@ -79,7 +79,9 @@ public sealed class AgentCoordinator : IDisposable
     /// <summary>Host-built persona, random tone and material for an event whose line the Agent writes.</summary>
     public Func<string, bool, CancellationToken, Task<AgentSpeechBrief>>? SpeechBrief { get; set; }
     private string? builtIn, conversation, personaKey;
-    private int contextLimit = 262144;
+    private volatile int contextLimit = 262144;
+    private readonly CompressionGuard compression = new();
+    private volatile bool maintaining;
     public AgentSkillStore Skills => new(root, HarnessCatalog.Get(harnessId), Workspaces.Current) { BuiltIn = builtIn };
     private string SessionBinding(string? workspace = null)
     {
@@ -115,9 +117,9 @@ public sealed class AgentCoordinator : IDisposable
     {
         HarnessCatalog.Get(selected);
         if (customConversation != null && !Guid.TryParseExact(customConversation, "N", out _)) customConversation = "custom";
-        limit = HarnessContext.Supported(selected) && limit > 0 ? limit : 262144;
+        limit = limit > 0 ? limit : 262144;
         bool reconnect = selected != harnessId || updated.Enabled != mode.Enabled || builtIn != builtInVoice
-            || conversation != customConversation || contextLimit != limit || personaKey != identity;
+            || conversation != customConversation || personaKey != identity;
         builtIn = builtInVoice; conversation = customConversation; contextLimit = limit; personaKey = identity;
         bool startsCare = updated.Enabled && updated.Puppet && (!mode.Puppet || updated.DailyCare != mode.DailyCare || reconnect);
         if (!updated.Enabled || !updated.Puppet) Wakeups.Clear(harnessId);
@@ -266,6 +268,16 @@ public sealed class AgentCoordinator : IDisposable
                         if (initialCare && mode.Puppet) Enqueue("start_care", new { purpose = "开始接管日常关心；检查预约并安排后续唤醒。" });
                         continue;
                     }
+                    // On resume, DSH can measure the existing history even before the first turn.
+                    if (connection is { } restored && restored.Maintenance.FirstTurn && HarnessContext.Native(harnessId))
+                    {
+                        restored.Maintenance.FirstTurn = false;
+                        maintaining = true;
+                        Busy = true;
+                        try { await restored.Maintenance.Check(restored, sessionId, contextLimit, compression, turn.Token); }
+                        finally { maintaining = false; Busy = false; }
+                        turn.Token.ThrowIfCancellationRequested();
+                    }
                     DiagnosticLog.Write(DiagnosticEvent.AgentRequest, kind: request.Kind);
                     object payload = request.Detail;
                     if (request.Kind == "wakeup")
@@ -369,6 +381,12 @@ public sealed class AgentCoordinator : IDisposable
                         Report("已连接 · " + HarnessCatalog.Get(harnessId).Name, reason.GetString() == "end_turn" ? completion : "本轮已停止：" + reason.GetString());
                         if (!turn.IsCancellationRequested && ExpectsReply(request.Kind) && Interlocked.Read(ref spoken) == Interlocked.Read(ref turnStartSpoken))
                             NotifyNoReply(request.Epoch, !current.Alive);
+                        if (reason.GetString() == "end_turn" && current == connection && !turn.IsCancellationRequested)
+                        {
+                            maintaining = true;
+                            try { await current.Maintenance.Check(current, sessionId, contextLimit, compression, turn.Token); }
+                            finally { maintaining = false; }
+                        }
                     }
                     catch (Exception) when (turn.IsCancellationRequested)
                     {
@@ -424,7 +442,9 @@ public sealed class AgentCoordinator : IDisposable
             if (harness.Id == "antigravity") executable = command.Path;
             ExecutablePath = executable;
             token.ThrowIfCancellationRequested();
-            var start = AgentProcess.StartInfo(command.Path, command.Arguments.Concat(HarnessContext.Arguments(root, harness.Id, contextLimit)), skills.Workspace);
+            var start = AgentProcess.StartInfo(command.Path, command.Arguments.Concat(HarnessContext.Arguments(root, harness.Id)), skills.Workspace);
+            if (HarnessContext.Native(harness.Id)) start.Environment["BIGBLUEFISH_COMPACT_PIPE"] = ContextMaintenance.Endpoint();
+            else start.Environment.Remove("BIGBLUEFISH_COMPACT_PIPE");
             // The actual installed CLI is preferred by adapters when they spawn it.
             start.Environment["PATH"] = Path.GetDirectoryName(executable) + Path.PathSeparator + HarnessEnvironment.SearchPath;
             if (harness.Id == "codex") start.Environment["CODEX_PATH"] = executable;
@@ -582,6 +602,7 @@ public sealed class AgentCoordinator : IDisposable
                 && (!data.TryGetProperty("sessionId", out var incomingSession) || sessionId.Length == 0 || incomingSession.GetString() == sessionId))
             {
                 if (update.TryGetProperty("sessionUpdate", out var category) && category.GetString() == "tool_call") Interlocked.Increment(ref toolActivity);
+                client.Maintenance.Observe(data);
                 Configuration.Notification(update); CurrentModel = Configuration.Model; Changed?.Invoke();
             }
             ProtocolEvent?.Invoke(method, data);

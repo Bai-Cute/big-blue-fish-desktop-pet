@@ -4,11 +4,11 @@ namespace BigBlueFish.Agent;
 
 public static class HarnessContext
 {
-    public static bool Supported(string harness) => harness is "dsh" or "dsh-desktop";
+    internal static bool Native(string harness) => harness is "dsh" or "dsh-desktop";
 
-    internal static IEnumerable<string> Arguments( string root, string harness, int limit)
+    internal static IEnumerable<string> Arguments(string root, string harness)
     {
-        if (!Supported(harness)) return [];
+        if (!Native(harness)) return [];
         var path = Path.Combine(Path.GetFullPath(root), "context", harness);
         Directory.CreateDirectory(path);
         string Install(string file, string content)
@@ -25,7 +25,7 @@ public static class HarnessContext
         Install("package.json", Embedded("fish-context.json"));
         string module = Install("index.mjs", Embedded("fish-context.mjs")).Replace('\\', '/');
         var overlay = new object[] {
-            new { insert = new[] { new { id = "fish-context", name = module, config = new { contextWindow = limit } } } },
+            new { insert = new[] { new { id = "fish-context", name = module } } },
             new { id = "acp", inject = new[] { "acpAppStartup", "fishContext" } }
         };
         return ["--patch", Install("context.yml", JsonSerializer.Serialize(overlay))];

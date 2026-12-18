@@ -35,6 +35,7 @@ public sealed class AcpConnection : IAsyncDisposable
     public AgentAuthenticationMethod[] AuthenticationMethods { get; private set; } = [];
     public string AgentName { get; private set; } = "Agent";
     public string AgentVersion { get; private set; } = "";
+    internal ContextMaintenance Maintenance { get; }
     public bool Alive => !stop.IsCancellationRequested && !process.HasExited;
     public event Action<string, JsonElement>? Notification;
     public event Action<JsonElement>? SessionStateReceived;
@@ -44,6 +45,7 @@ public sealed class AcpConnection : IAsyncDisposable
     public AcpConnection(ProcessStartInfo start, Func<AgentPermission, CancellationToken, Task<string?>> permission)
     {
         this.permission = permission;
+        Maintenance = new ContextMaintenance(start.Environment.TryGetValue("BIGBLUEFISH_COMPACT_PIPE", out var endpoint) ? endpoint : null);
         terminalAuthentication = AgentTerminalLogin.CanLaunch(start);
         process = new Process { StartInfo = start };
         if (!process.Start()) throw new IOException("未能启动 Agent。");

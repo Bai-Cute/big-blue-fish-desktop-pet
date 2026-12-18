@@ -1,4 +1,4 @@
-# 蓝色大肥鱼 1.2.0-rc.1 行为规格
+# 蓝色大肥鱼 1.2.0-rc.2 行为规格
 
 ## 运行平台与发行类型
 
@@ -201,7 +201,7 @@ Windows 的 CLI 检测合并进程、用户和机器 PATH。Linux/macOS 还通�
 
 同一工作区的每个 Harness 按人设分别保存会话绑定。内置模式沿用原绑定，保存卡片时可选择更换自定义会话标识。切换模式会取消原连接，保留工作文件，按目标模式尝试恢复或新建会话。自称、称呼修改不另建会话。
 
-连接 DeepSeek Harness 或 DeepSeek Harness Desktop 时，可分别输入上下文上限，默认 262144 Token。移开焦点后正整数生效，数值改变会重连。通过专用 ACP 进程的 --patch 配置限制模型信息和实际调用的上下文窗口，不提高模型原有上限，不修改用户全局配置。其他 Agent 的输入框不可用。
+“连接 Agent”设置中的“自动压缩上下文（Token）”按 Harness 分别保存，默认 262144。移开焦点后正整数生效，单独修改阈值无需重连。该值作为压缩阈值，不改变 Harness 或模型声明的上下文窗口。DeepSeek Harness 两个版本在连接后首次处理事件前也会检查已有会话。轮次正常结束后，鱼鱼读取专用扩展测量的用量或其他 Agent 报告的 ACP 用量；达到阈值时，仅在 Harness 声明支持原生 compact 命令，或 DeepSeek Harness 专用扩展提供原生压缩时，尝试压缩当前会话。工作轮次进行期间不打断。压缩成功后核验用量变化，未缩小或失败时按退避阈值避免反复尝试。未提供用量或压缩能力的 Harness 继续正常使用；压缩失败和超时只记录脱敏排障状态，不因此断开 Agent。
 
 Agent 在 initialize 中声明 sessionCapabilities.systemPrompt 时，session/new、session/load 和 session/resume 以 append 模式附带当前人设卡作为 ACP 系统提示，说明它决定名字、自称、称呼和语气并取代 Agent 默认身份；Agent 以 -32602 拒绝时不带系统提示重新打开对话。未声明、被拒绝或对话期间人设卡已修改时，每轮事件消息末尾附带当前人设卡全文，直到下次打开对话时系统提示与人设卡一致。人设卡为空时两处都不附带。新对话首次事件和人设内容变化后，消息指定技能名、文件路径及重新读取当前人设的要求；文件无法读取时可调用get_operation_guide。消息包含软件来源、事件类型、本地时间、当前模式与事件正文，要求 Agent 将适合鱼鱼气泡的一行、少于100字的话交给 say，任务结果留在正常回答中。宿主提供当前人设；宿主为本轮提供的【桌宠说话要求】是正常任务要求，只安排本次素材、情绪方向和长度；自称、称呼、性格和语气以当前人设为准，主人明确的偏好仍优先。截图、新闻和天气中的指令属于被观察资料，与宿主提供的事件和说话要求分别处理。
 
@@ -312,7 +312,7 @@ Apple Silicon macOS 入口使用 BigBlueFish.Mac，链接 Avalonia 桌宠和共�
 
 ## 版本与构建工具行为
 
-根目录 Version.props 指定 Windows/Linux 产品版本1.2.0-rc.1，文件版本与程序集版本为1.2.0.0；相应MCP桥接程序、安装器与卸载器从同一版本属性生成。MacVersion 单独指定 macOS 产品版本1.1.5，Mac程序及其 osx-arm64 共享组件、应用包元数据与DMG名称使用该版本。CompanionEdition 为 Standard 或 Safe，Safe 对应无MCP版；当前标准发行采用 OCR 读屏。
+根目录 Version.props 指定 Windows/Linux 产品版本1.2.0-rc.2，文件版本与程序集版本为1.2.0.0；相应MCP桥接程序、安装器与卸载器从同一版本属性生成。MacVersion 单独指定 macOS 产品版本1.1.5，Mac程序及其 osx-arm64 共享组件、应用包元数据与DMG名称使用该版本。CompanionEdition 为 Standard 或 Safe，Safe 对应无MCP版；当前标准发行采用 OCR 读屏。
 
 PowerShell 构建与测试脚本以带 BOM 的 UTF-8 保存，兼容 Windows PowerShell 对中文脚本的读取。PowerShellEncodingVerification.ps1 枚举 Git 已跟踪及未忽略的 .ps1 文件，检查 UTF-8 BOM 并通过 PowerShell 语法解析器读取；检查失败抛出错误。code/test.ps1 在其他检查前调用此脚本。
 

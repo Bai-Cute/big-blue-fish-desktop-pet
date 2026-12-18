@@ -185,8 +185,10 @@ try
     await Until(() => server.Connections > 0, "ACP session configured internal MCP connection");
     Check(host.SendUser("permission"), "permission turn accepted");
     await Until(() => permissions == 1 && said.Count == 2 && !host.Busy, "permission JSON-RPC response completes tool turn");
+    string pidFile = Path.Combine(host.Workspaces.Current, "fixture-pid");
+    string beforeReconnectPid = File.ReadAllText(pidFile);
     host.Reconnect();
-    await Until(() => host.Connected && host.SessionId == firstSession && !host.Busy, "reconnect retains fish session");
+    await Until(() => host.Connected && host.SessionId == firstSession && !host.Busy && File.ReadAllText(pidFile) != beforeReconnectPid, "reconnect retains fish session");
     await Until(() => host.CurrentModel == "accurate" && host.Configuration.Options.Single(o => o.Id == "permission_flag").CurrentValue == "true", "fish-selected configuration reapplied over harness defaults after reconnect");
     await Task.Delay(250);
     Check(said.Count == 2, "replayed assistant history does not speak again");
@@ -411,6 +413,32 @@ try
     await host.OpenWorkspace(noticeWorkspace);
     await Until(() => host.Connected && !host.Busy, "notice tests use a separate connected workspace");
     string noticeMode = Path.Combine(noticeWorkspace, "fixture-notice-mode");
+    string compactMode = Path.Combine(noticeWorkspace, "fixture-context");
+    string compactTrace = compactMode + ".trace";
+    string trace() => File.Exists(compactTrace) ? File.ReadAllText(compactTrace) : "";
+    host.Configure("opencode", new(true, false, true), limit: 100);
+    async Task SubmitUsage(string usage, string expected)
+    {
+        File.WriteAllText(compactMode, usage);
+        Check(host.SendUser("context test"), "accept context test");
+        await Until(() => trace() == expected && !host.Busy, "usage " + usage + " trace " + expected);
+    }
+    await SubmitUsage("unsupported", "p");
+    await SubmitUsage("foreign", "pp");
+    await SubmitUsage("below", "ppp");
+    File.WriteAllText(compactMode, "above");
+    host.SendUser("trigger");
+    await Until(() => trace() == "ppppc" && host.Busy, "native command runs only after prompt");
+    Check(host.SendUser("queued"), "queue during compaction");
+    await Until(() => trace() == "ppppcdp" && !host.Busy, "unchanged usage suppressed and queued message delivered");
+    await SubmitUsage("below", "ppppcdpp");
+    await SubmitUsage("error", "ppppcdpppc");
+    await SubmitUsage("above", "ppppcdpppcp");
+    await SubmitUsage("below", "ppppcdpppcpp");
+    await SubmitUsage("shrink", "ppppcdpppcpppcd");
+    Check(notices.IsEmpty && host.Connected, "maintenance never produces missing reply notices or disconnects on command rejection");
+    File.Delete(compactMode);
+    host.Configure("opencode", new(true, false, true));
     int originalSaid = said.Count;
     File.WriteAllText(noticeMode, "silent");
     host.SendUser("silent task");
@@ -591,6 +619,35 @@ static class Fixture
                     if (File.Exists("fixture-reject-images") && p.GetProperty("prompt").EnumerateArray().Any(b => b.GetProperty("type").GetString() == "image"))
                     { await Send(new { jsonrpc = "2.0", id, error = new { code = -32602, message = "Upstream model does not support image content blocks" } }); break; }
                     string text = p.GetProperty("prompt")[0].GetProperty("text").GetString()!;
+                    if (File.Exists("fixture-context"))
+                    {
+                        const string traceFile = "fixture-context.trace";
+                        string behavior = File.ReadAllText("fixture-context");
+                        Task Usage(string key, int tokens) => Send(new { jsonrpc="2.0", method="session/update",
+                            @params=new { sessionId=key, update=new { sessionUpdate="usage_update", used=tokens, size=5000 } } });
+                        if (text == "/compact")
+                        {
+                            File.AppendAllText(traceFile, "c");
+                            if (behavior == "error") { await Send(new { jsonrpc="2.0", id, error=new { code=-32603, message="failed" } }); break; }
+                            await Task.Delay(450);
+                            await Usage(session, behavior == "shrink" ? 10 : 100);
+                            File.AppendAllText(traceFile, "d");
+                        }
+                        else
+                        {
+                            File.AppendAllText(traceFile, "p");
+                            await Send(new { jsonrpc="2.0", method="session/update", @params=new { sessionId=session,
+                                update=new { sessionUpdate="available_commands_update", availableCommands=new[] { new { name=behavior=="unsupported" ? "other" : "compact" } } } } });
+                            // Keep the unsupported-capability case independent from usage state.
+                            // Otherwise its valid session measurement would legitimately remain
+                            // available during the following foreign-session fixture turn.
+                            if (behavior != "unsupported")
+                                await Usage(behavior=="foreign" ? "another" : session, behavior=="below" ? 99 : 100);
+                            await Tool("say", new { text="tool-only response" });
+                        }
+                        await Send(new { jsonrpc="2.0", id, result=new { stopReason="end_turn" } });
+                        break;
+                    }
                     if (File.Exists("fixture-notice-mode"))
                     {
                         string behavior = File.ReadAllText("fixture-notice-mode");

@@ -55,12 +55,12 @@ public partial class MainWindow
         extra.Children.Add(actions);
         var refreshWorkspace = AddAgentWorkspaceSettings(extra, owner);
         var context = new TextBox { Width = 154, Style = (Style)owner.FindResource("SettingsInput") };
-        System.Windows.Automation.AutomationProperties.SetName(context, "鱼鱼的上下文上限（Token）");
+        System.Windows.Automation.AutomationProperties.SetName(context, "自动压缩上下文（Token）");
         var contextNote = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Brushes.SlateGray, FontSize = 13, Margin = new Thickness(0, 0, 0, 12) };
         var contextRow = new DockPanel { Margin = new Thickness(0, 12, 0, 7) };
         DockPanel.SetDock(context, Dock.Right);
         contextRow.Children.Add(context);
-        contextRow.Children.Add(new TextBlock { Text = "鱼鱼的上下文上限（Token）", Foreground = new SolidColorBrush(Color.FromRgb(49, 64, 94)),
+        contextRow.Children.Add(new TextBlock { Text = "自动压缩上下文（Token）", Foreground = new SolidColorBrush(Color.FromRgb(49, 64, 94)),
             VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 8, 0) });
         extra.Children.Add(contextRow);
         extra.Children.Add(contextNote);
@@ -69,10 +69,8 @@ public partial class MainWindow
         {
             if (editing == preferences.AgentHarnessId) return;
             editing = preferences.AgentHarnessId;
-            context.IsEnabled = HarnessContext.Supported(editing);
-            context.Text = context.IsEnabled ? preferences.ContextLimit.ToString() : "暂不支持";
-            contextNote.Text = context.IsEnabled ? "仅对鱼鱼生效，实际长度受模型限制。输入正整数，离开输入框后自动重连。"
-                : "当前 Agent 暂不支持单独设置上下文上限。";
+            context.Text = preferences.ContextLimit.ToString();
+            contextNote.Text = "达到设定值后，鱼鱼会在本轮工作结束后尝试压缩对话。仅对支持此功能的 Agent 生效。输入正整数，移开焦点后生效。";
         }
         context.LostFocus += (_, _) =>
         {
@@ -80,7 +78,7 @@ public partial class MainWindow
             if (!int.TryParse(context.Text, out int value) || value <= 0)
             {
                 context.Text = preferences.ContextLimit.ToString();
-                contextNote.Text = "上限应为正整数，已保留原值。";
+                contextNote.Text = "阈值应为正整数，已保留原值。";
                 return;
             }
             if (preferences.ContextLimit == value) return;

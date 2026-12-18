@@ -16,7 +16,7 @@ public enum DiagnosticEvent
     ScreenReadStarted, ScreenReadCompleted, ScreenReadFallback, BubbleShown, BubbleClosed,
     RunnerStarting, RunnerReady, RunnerStopped, RunnerFailed, RunnerCpuFallback,
     WeatherRefresh, WeatherCached, WeatherFailed, NewsFetch, NewsSelected, NewsFailed,
-    AgentConnecting, AgentConnected, AgentDisconnected, AgentRequest, AgentMaterials, AgentReply,
+    AgentConnecting, AgentConnected, AgentDisconnected, AgentRequest, AgentMaterials, AgentReply, AgentCompaction,
     AgentCancelled, AgentFailed, AgentPermission, AgentConfiguration, AgentWorkspace, AgentNotice, McpTool,
     LogExported, LogExportFailed, CaptureVisibility
 }
@@ -38,7 +38,7 @@ public static class DiagnosticLog
     static readonly HashSet<string> tokens = new(("start success failed cancelled blocked ready stopped hidden visible fullscreen user automatic test weather local agent "
         + "persona news screen image ocr text GPU CPU cache cold warm startup exit idle Event Idle Click Drag Greeting Daily Startup Exit External PuppetIdle "
         + "Outbound Return BetweenMoves click drag_start drag_end user_message daily_care speech_test weather_request wakeup start_care connect reconnect new_conversation "
-        + "set_configuration authentication permission read write model mode thought_level other unavailable unsupported empty expired changed enabled disabled "
+        + "unchanged unverified set_configuration authentication permission read write model mode thought_level other unavailable unsupported empty expired changed enabled disabled "
         + "Standard Safe OCR Vision Windows Linux Preview timeout first_content video_gpu video_cpu hardware_fallback decoder_exit notice manual busy power model_missing puppet settings installing user_active user_away "
         + "get_settings update_settings list_actions capture_foreground capture_screen play_action interrupt_action say say_next request_local_speech "
         + "get_operation_guide get_wakeups schedule_wakeup cancel_wakeup terminal oauth restored created "
@@ -164,7 +164,7 @@ public static class DiagnosticLog
         DiagnosticEvent.WeatherRefresh => "开始刷新天气", DiagnosticEvent.WeatherCached => "使用天气缓存", DiagnosticEvent.WeatherFailed => "天气获取失败",
         DiagnosticEvent.NewsFetch => "获取科技新闻", DiagnosticEvent.NewsSelected => "本轮选用新闻资料", DiagnosticEvent.NewsFailed => "新闻获取失败",
         DiagnosticEvent.AgentConnecting => "开始连接 Agent", DiagnosticEvent.AgentConnected => "Agent 会话已连接", DiagnosticEvent.AgentDisconnected => "Agent 连接已关闭",
-        DiagnosticEvent.AgentRequest => "向 Agent 提交事件", DiagnosticEvent.AgentMaterials => "准备或送交 Agent 资料", DiagnosticEvent.AgentReply => "Agent 本轮处理结束",
+        DiagnosticEvent.AgentRequest => "向 Agent 提交事件", DiagnosticEvent.AgentMaterials => "准备或送交 Agent 资料", DiagnosticEvent.AgentCompaction => "Agent 上下文压缩", DiagnosticEvent.AgentReply => "Agent 本轮处理结束",
         DiagnosticEvent.AgentCancelled => "Agent 请求已取消", DiagnosticEvent.AgentFailed => "Agent 请求失败", DiagnosticEvent.AgentPermission => "Agent 请求权限或认证",
         DiagnosticEvent.AgentNotice => "Agent 未回复或断开，显示提示",
         DiagnosticEvent.AgentConfiguration => "调整 Agent 会话配置", DiagnosticEvent.AgentWorkspace => "Agent 工作区状态变化", DiagnosticEvent.McpTool => "收到 MCP 工具调用",

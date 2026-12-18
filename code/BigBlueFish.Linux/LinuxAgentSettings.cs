@@ -38,7 +38,7 @@ internal sealed partial class LinuxPetWindow
         var refreshWorkspace = BuildAgentWorkspaceSettings(extra);
         var context = new TextBox { Width = 160, HorizontalAlignment = HorizontalAlignment.Left };
         var contextNote = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        extra.Children.Add(new TextBlock { Text = "鱼鱼的上下文上限（Token）" });
+        extra.Children.Add(new TextBlock { Text = "自动压缩上下文（Token）" });
         extra.Children.Add(context);
         extra.Children.Add(contextNote);
         string? editing = null;
@@ -46,10 +46,8 @@ internal sealed partial class LinuxPetWindow
         {
             if (editing == Preferences.AgentHarnessId) return;
             editing = Preferences.AgentHarnessId;
-            context.IsEnabled = HarnessContext.Supported(editing);
-            context.Text = context.IsEnabled ? Preferences.ContextLimit.ToString() : "";
-            contextNote.Text = context.IsEnabled ? "仅限鱼鱼连接的 Agent。输入正整数，移开焦点后重新连接生效。实际长度受模型限制。"
-                : "当前 Agent 暂不支持单独设置上下文上限。";
+            context.Text = Preferences.ContextLimit.ToString();
+            contextNote.Text = "达到设定值后，鱼鱼会在本轮工作结束后尝试压缩对话。仅对支持此功能的 Agent 生效。输入正整数，移开焦点后生效。";
         }
         context.LostFocus += (_, _) =>
         {
@@ -57,7 +55,7 @@ internal sealed partial class LinuxPetWindow
             if (!int.TryParse(context.Text, out int value) || value <= 0)
             {
                 context.Text = Preferences.ContextLimit.ToString();
-                contextNote.Text = "上限应为正整数，已保留原值。";
+                contextNote.Text = "阈值应为正整数，已保留原值。";
                 return;
             }
             if (Preferences.ContextLimit == value) return;

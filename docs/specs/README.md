@@ -29,4 +29,5 @@
 - [1.1.7](1.1.7.md)
 - [1.2.0-preview.1](1.2.0-preview.1.md)
 - [1.2.0-preview.2](1.2.0-preview.2.md)
-- [1.2.0-rc.1（当前 Windows/Linux，Mac 1.1.5）](../CODE_SPEC.md)
+- [1.2.0-rc.1](1.2.0-rc.1.md)
+- [1.2.0-rc.2（当前 Windows/Linux，Mac 1.1.5）](../CODE_SPEC.md)
