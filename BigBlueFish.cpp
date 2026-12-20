@@ -14,7 +14,7 @@
  *      网络、COM 与 WinRT 系统组件均在运行时通过 LoadLibraryW / GetProcAddress 动态解析系统 DLL。
  *
  * 许可与第三方说明：
- *   - 本文件 C++ 代码均为面向本实验支线新编写的原生实现（Apache-2.0，与主仓库一致）；
+ *   - 本文件 C++ 代码均为面向本实验支线新编写的原生实现（MITNC-1.0，与主仓库一致）；
  *     其中 SHA-256 与 RFC 1951 Deflate 解压按公开标准规范自行实现，未直接复制受限第三方源码。
  *   - 运行期随附 assets/ 目录中的角色动画、乐米小奶泡体、行政区划与 GeoNames 城市表等非可执行数据，
  *     各自遵循 assets/licenses/ 中列明的原始许可（MIT / CC BY 4.0 / Unicode-CLDR 等）。
