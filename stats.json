@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 121755,
-  "windowsStandardDownloads": 77177,
+  "totalDownloads": 121942,
+  "windowsStandardDownloads": 77294,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 29550,
+    "downloads": 29560,
     "windowsStandardDownloads": 13044,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 473338216,
     "tag": "v1.1.7",
-    "downloads": 9003,
-    "windowsStandardDownloads": 6328,
+    "downloads": 9141,
+    "windowsStandardDownloads": 6418,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
   },
   "latestWindowsStandard": {
@@ -110,7 +110,7 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 29550,
+      "downloads": 29560,
       "windowsStandardDownloads": 13044,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
@@ -152,7 +152,7 @@
     {
       "id": 452414424,
       "tag": "v1.1.5",
-      "downloads": 17814,
+      "downloads": 17815,
       "windowsStandardDownloads": 12023,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.5"
     },
@@ -166,8 +166,8 @@
     {
       "id": 473338216,
       "tag": "v1.1.7",
-      "downloads": 9003,
-      "windowsStandardDownloads": 6328,
+      "downloads": 9141,
+      "windowsStandardDownloads": 6418,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
     },
     {
@@ -194,15 +194,15 @@
     {
       "id": 488359807,
       "tag": "v1.2.0-rc.2",
-      "downloads": 225,
-      "windowsStandardDownloads": 122,
+      "downloads": 263,
+      "windowsStandardDownloads": 149,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0-rc.2"
     }
   ],
-  "stars": 438,
-  "license": "Apache-2.0",
-  "repositoryBytes": 2200760320,
+  "stars": 439,
+  "license": "NOASSERTION",
+  "repositoryBytes": 2200765440,
   "openIssues": 0,
   "allIssues": 24,
-  "updatedAt": "2026-12-20T12:42:46+00:00"
+  "updatedAt": "2026-12-20T21:49:22+00:00"
 }
