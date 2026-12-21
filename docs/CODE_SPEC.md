@@ -1,4 +1,4 @@
-# 蓝色大肥鱼 1.2.0-rc.2 行为规格
+# 蓝色大肥鱼 1.2.0 行为规格
 
 ## 运行平台与发行类型
 
@@ -312,7 +312,7 @@ Apple Silicon macOS 入口使用 BigBlueFish.Mac，链接 Avalonia 桌宠和共�
 
 ## 版本与构建工具行为
 
-根目录 Version.props 指定 Windows/Linux 产品版本1.2.0-rc.2，文件版本与程序集版本为1.2.0.0；相应MCP桥接程序、安装器与卸载器从同一版本属性生成。MacVersion 单独指定 macOS 产品版本1.1.5，Mac程序及其 osx-arm64 共享组件、应用包元数据与DMG名称使用该版本。CompanionEdition 为 Standard 或 Safe，Safe 对应无MCP版；当前标准发行采用 OCR 读屏。
+根目录 Version.props 指定 Windows/Linux 产品版本1.2.0，文件版本与程序集版本为1.2.0.0；相应MCP桥接程序、安装器与卸载器从同一版本属性生成。MacVersion 单独指定 macOS 产品版本1.1.5，Mac程序及其 osx-arm64 共享组件、应用包元数据与DMG名称使用该版本。CompanionEdition 为 Standard 或 Safe，Safe 对应无MCP版；当前标准发行采用 OCR 读屏。
 
 PowerShell 构建与测试脚本以带 BOM 的 UTF-8 保存，兼容 Windows PowerShell 对中文脚本的读取。PowerShellEncodingVerification.ps1 枚举 Git 已跟踪及未忽略的 .ps1 文件，检查 UTF-8 BOM 并通过 PowerShell 语法解析器读取；检查失败抛出错误。code/test.ps1 在其他检查前调用此脚本。
 
