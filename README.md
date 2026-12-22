@@ -25,6 +25,19 @@
 当前正式版为 **1.2.0**，安装包请前往 [GitHub Releases](https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/latest) 下载。
 
 <p align="center">
+  <a href="https://www.bilibili.com/video/BV16USFzVEKJ/"><img src="docs/images/bigbluefish-1.2.0-trailer.jpg" width="640" alt="蓝色大肥鱼 1.2.0 宣传片《和鱼鱼约好了》冬装封面" /></a>
+</p>
+
+<p align="center">
+  <strong><a href="https://www.bilibili.com/video/BV16USFzVEKJ/">观看 1.2.0 宣传片《和鱼鱼约好了》</a></strong>
+</p>
+
+<p align="center">
+  堆个大雪人，去灯塔看日落，晚上回家涮火锅。<br>
+  主人的心愿单明明只有三件事，鱼鱼写好的计划里，怎么有四行？
+</p>
+
+<p align="center">
   <img src="docs/images/bigbluefish-rest-transparent.png" width="38%" alt="蓝色大肥鱼休息状态" />
   <img src="docs/images/bigbluefish-speaking-transparent.png" width="58%" alt="蓝色大肥鱼吐字状态" />
 </p>
