@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 126506,
-  "windowsStandardDownloads": 80149,
+  "totalDownloads": 127914,
+  "windowsStandardDownloads": 81279,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 29711,
+    "downloads": 29765,
     "windowsStandardDownloads": 13046,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 491359563,
     "tag": "v1.2.0",
-    "downloads": 3699,
-    "windowsStandardDownloads": 2409,
+    "downloads": 5048,
+    "windowsStandardDownloads": 3538,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
   },
   "latestWindowsStandard": {
@@ -110,7 +110,7 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 29711,
+      "downloads": 29765,
       "windowsStandardDownloads": 13046,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
@@ -124,7 +124,7 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15201,
+      "downloads": 15202,
       "windowsStandardDownloads": 9755,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
@@ -166,15 +166,15 @@
     {
       "id": 473338216,
       "tag": "v1.1.7",
-      "downloads": 9800,
-      "windowsStandardDownloads": 6828,
+      "downloads": 9804,
+      "windowsStandardDownloads": 6829,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
     },
     {
       "id": 491359563,
       "tag": "v1.2.0",
-      "downloads": 3699,
-      "windowsStandardDownloads": 2409,
+      "downloads": 5048,
+      "windowsStandardDownloads": 3538,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
     },
     {
@@ -208,8 +208,8 @@
   ],
   "stars": 443,
   "license": "NOASSERTION",
-  "repositoryBytes": 2208189440,
+  "repositoryBytes": 2208191488,
   "openIssues": 0,
   "allIssues": 24,
-  "updatedAt": "2026-12-24T06:29:08+00:00"
+  "updatedAt": "2026-12-24T19:00:57+00:00"
 }
