@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 130645,
-  "windowsStandardDownloads": 83120,
+  "totalDownloads": 130846,
+  "windowsStandardDownloads": 83280,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 29835,
+    "downloads": 29848,
     "windowsStandardDownloads": 13046,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 491359563,
     "tag": "v1.2.0",
-    "downloads": 7649,
-    "windowsStandardDownloads": 5360,
+    "downloads": 7830,
+    "windowsStandardDownloads": 5518,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
   },
   "latestWindowsStandard": {
@@ -110,7 +110,7 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 29835,
+      "downloads": 29848,
       "windowsStandardDownloads": 13046,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
@@ -124,8 +124,8 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15207,
-      "windowsStandardDownloads": 9756,
+      "downloads": 15213,
+      "windowsStandardDownloads": 9758,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
     {
@@ -173,14 +173,14 @@
     {
       "id": 491359563,
       "tag": "v1.2.0",
-      "downloads": 7649,
-      "windowsStandardDownloads": 5360,
+      "downloads": 7830,
+      "windowsStandardDownloads": 5518,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
     },
     {
       "id": 485149186,
       "tag": "v1.2.0-preview.1",
-      "downloads": 89,
+      "downloads": 90,
       "windowsStandardDownloads": 78,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0-preview.1"
     },
@@ -208,8 +208,8 @@
   ],
   "stars": 448,
   "license": "NOASSERTION",
-  "repositoryBytes": 2208205824,
+  "repositoryBytes": 2208208896,
   "openIssues": 0,
   "allIssues": 24,
-  "updatedAt": "2026-12-26T22:10:53+00:00"
+  "updatedAt": "2026-12-27T06:08:35+00:00"
 }
