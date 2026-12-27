@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 130846,
-  "windowsStandardDownloads": 83280,
+  "totalDownloads": 131543,
+  "windowsStandardDownloads": 83816,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 29848,
+    "downloads": 29870,
     "windowsStandardDownloads": 13046,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 491359563,
     "tag": "v1.2.0",
-    "downloads": 7830,
-    "windowsStandardDownloads": 5518,
+    "downloads": 8492,
+    "windowsStandardDownloads": 6048,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
   },
   "latestWindowsStandard": {
@@ -110,7 +110,7 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 29848,
+      "downloads": 29870,
       "windowsStandardDownloads": 13046,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
@@ -124,8 +124,8 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15213,
-      "windowsStandardDownloads": 9758,
+      "downloads": 15224,
+      "windowsStandardDownloads": 9762,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
     {
@@ -166,15 +166,15 @@
     {
       "id": 473338216,
       "tag": "v1.1.7",
-      "downloads": 9819,
-      "windowsStandardDownloads": 6832,
+      "downloads": 9821,
+      "windowsStandardDownloads": 6834,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.7"
     },
     {
       "id": 491359563,
       "tag": "v1.2.0",
-      "downloads": 7830,
-      "windowsStandardDownloads": 5518,
+      "downloads": 8492,
+      "windowsStandardDownloads": 6048,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
     },
     {
@@ -206,10 +206,10 @@
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0-rc.2"
     }
   ],
-  "stars": 448,
+  "stars": 449,
   "license": "NOASSERTION",
-  "repositoryBytes": 2208208896,
+  "repositoryBytes": 2208210944,
   "openIssues": 0,
   "allIssues": 24,
-  "updatedAt": "2026-12-27T06:08:35+00:00"
+  "updatedAt": "2026-12-27T13:44:05+00:00"
 }
