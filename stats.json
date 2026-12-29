@@ -1,19 +1,19 @@
 {
   "repository": "Bai-Cute/big-blue-fish-desktop-pet",
-  "totalDownloads": 132918,
-  "windowsStandardDownloads": 84800,
+  "totalDownloads": 133105,
+  "windowsStandardDownloads": 84943,
   "highestRelease": {
     "id": 429397130,
     "tag": "v1.1.0",
-    "downloads": 29938,
+    "downloads": 29945,
     "windowsStandardDownloads": 13048,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
   },
   "latestRelease": {
     "id": 491359563,
     "tag": "v1.2.0",
-    "downloads": 9740,
-    "windowsStandardDownloads": 6979,
+    "downloads": 9903,
+    "windowsStandardDownloads": 7106,
     "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
   },
   "latestWindowsStandard": {
@@ -110,7 +110,7 @@
     {
       "id": 429397130,
       "tag": "v1.1.0",
-      "downloads": 29938,
+      "downloads": 29945,
       "windowsStandardDownloads": 13048,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.0"
     },
@@ -124,7 +124,7 @@
     {
       "id": 436702797,
       "tag": "v1.1.2",
-      "downloads": 15224,
+      "downloads": 15225,
       "windowsStandardDownloads": 9762,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.1.2"
     },
@@ -173,8 +173,8 @@
     {
       "id": 491359563,
       "tag": "v1.2.0",
-      "downloads": 9740,
-      "windowsStandardDownloads": 6979,
+      "downloads": 9903,
+      "windowsStandardDownloads": 7106,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0"
     },
     {
@@ -194,8 +194,8 @@
     {
       "id": 487375366,
       "tag": "v1.2.0-rc.1",
-      "downloads": 98,
-      "windowsStandardDownloads": 70,
+      "downloads": 114,
+      "windowsStandardDownloads": 86,
       "url": "https://github.com/Bai-Cute/big-blue-fish-desktop-pet/releases/tag/v1.2.0-rc.1"
     },
     {
@@ -208,8 +208,8 @@
   ],
   "stars": 451,
   "license": "NOASSERTION",
-  "repositoryBytes": 2208220160,
+  "repositoryBytes": 2208222208,
   "openIssues": 0,
   "allIssues": 24,
-  "updatedAt": "2026-12-28T22:48:28+00:00"
+  "updatedAt": "2026-12-29T07:29:40+00:00"
 }
